@@ -8,6 +8,7 @@ import { createDragController } from "../components/dragController";
 import { isDescendantId } from "../core/pageOperationService";
 import type { PageOperationService } from "../core/pageOperationService";
 import { expandAncestors, flattenTree, navigate, pruneExpanded } from "./treeState";
+import { BranchAnimator } from "./branchTransition";
 
 import { PageMetadata } from "../models/pageMetadata";
 import { hintSeen, markHintSeen } from "../hints";
@@ -31,6 +32,8 @@ export class PageTreeView extends ItemView {
 	private lastOpenedFile: TFile | null = null;
 	private metadataCache = new Map<string, PageMetadata>();
 	private metadataEpoch = -1;
+	private branchItems = new Map<string, HTMLElement>();
+	private animator = new BranchAnimator();
 	private drag = createDragController({
 		isForbidden: (draggedId, targetId) =>
 			draggedId === targetId || isDescendantId(targetId as PageId, draggedId as PageId),
@@ -81,6 +84,8 @@ export class PageTreeView extends ItemView {
 	}
 
 	async onClose(): Promise<void> {
+		this.animator.cancelAll();
+		this.branchItems.clear();
 		this.drag.destroy();
 	}
 
@@ -149,6 +154,8 @@ export class PageTreeView extends ItemView {
 
 	render(): void {
 		if (!this.listEl) return;
+		this.animator.cancelAll();
+		this.branchItems.clear();
 		const restoreFocus = this.listEl.contains(this.listEl.ownerDocument.activeElement);
 		const operations = this.service.operations;
 		if (this.metadataEpoch !== this.service.metadataEpoch) {
@@ -189,31 +196,70 @@ export class PageTreeView extends ItemView {
 		this.listEl.empty();
 		this.listEl.removeClass("is-search");
 		const current = this.currentPageId();
-		for (const node of this.rows) {
-			this.appendRow(node, { expanded: this.expanded.has(node.id), current: node.id === current });
+		if (typeof this.listEl.createDiv === "function") {
+			for (const root of this.service.getRoots()) {
+				this.appendBranch(this.listEl, root, current);
+			}
+		} else {
+			for (const node of this.rows) {
+				this.appendRow(node, { expanded: this.expanded.has(node.id), current: node.id === current });
+			}
 		}
 		this.renderEmptyState();
 	}
 
+	private appendBranch(container: HTMLElement, node: PageNode, current: PageId | null): void {
+		const isExpanded = this.expanded.has(node.id);
+		const itemEl = container.createDiv({ cls: "sp-item", attr: { "data-item-id": node.id } });
+		this.branchItems.set(node.id, itemEl);
+		this.appendRow(node, { expanded: isExpanded, current: node.id === current }, itemEl);
+		if (isExpanded && node.childIds.length > 0) {
+			const childrenEl = itemEl.createDiv({ cls: "sp-children" });
+			for (const child of this.service.getChildren(node.id)) {
+				this.appendBranch(childrenEl, child, current);
+			}
+		}
+	}
+
 	/**
 	 * 图标和描述在 frontmatter 里，扫描时读不到（读文件比读目录贵一个数量级）。
-	 * 所以先按缺省图标画出来，读到真实值再重画一次。只重画一次，避免抖动。
+	 * 所以先按缺省图标画出来，读到真实值后尽量原位替换单行，避免全树重绘打断展开动画。
 	 */
 	private async ensureMetadata(nodes: PageNode[]): Promise<void> {
 		const epoch = this.service.metadataEpoch;
 		const missing = nodes.filter((node) => node.filePath && !this.metadataCache.has(node.id));
 		if (missing.length === 0) return;
-		let decorated = false;
+		let needsFullRender = false;
 		for (const node of missing) {
 			if (this.metadataCache.has(node.id)) continue;
 			const metadata = await this.service.metadataFor(node.id).catch(() => node.metadata);
 			if (epoch !== this.service.metadataEpoch) return;
 			if (this.metadataCache.has(node.id)) continue;
 			this.metadataCache.set(node.id, metadata);
-			if (metadata.icon || metadata.description) decorated = true;
+			if ((metadata.icon || metadata.description) && !this.refreshRow(node)) {
+				needsFullRender = true;
+			}
 		}
-		// 全都没有自定义图标时，重画也不会变，白白闪一下。
-		if (decorated) this.render();
+		if (needsFullRender) this.render();
+	}
+
+	private refreshRow(node: PageNode): boolean {
+		const itemEl = this.branchItems.get(node.id);
+		if (!itemEl) return false;
+		const oldRow = findDirectChild(itemEl, "sp-row");
+		if (!oldRow) return false;
+		const hadFocus = oldRow.hasClass("is-focused");
+		const wasActive = oldRow.ownerDocument.activeElement === oldRow;
+		const tabIndex = oldRow.getAttribute("tabindex") ?? "-1";
+		const newRow = this.createInteractiveRow(node, {
+			expanded: this.expanded.has(node.id),
+			current: node.id === this.currentPageId(),
+		});
+		newRow.setAttribute("tabindex", tabIndex);
+		newRow.toggleClass("is-focused", hadFocus);
+		oldRow.replaceWith(newRow);
+		if (wasActive) newRow.focus();
+		return true;
 	}
 
 	private renderSearch(): void {
@@ -228,18 +274,28 @@ export class PageTreeView extends ItemView {
 				.getAncestors(node.id)
 				.map((ancestor) => ancestor.title)
 				.join(" / ");
-			this.appendRow(node, { expanded: false, current: false, trail, highlight: this.searchTerm });
+			this.appendRow(node, { expanded: false, current: false, trail, highlight: this.searchTerm, showTwisty: false });
 		}
 		this.emptyEl.empty();
 	}
 
-	private appendRow(node: PageNode, options: { expanded: boolean; current: boolean; trail?: string; highlight?: string }): void {
+	private appendRow(
+		node: PageNode,
+		options: { expanded: boolean; current: boolean; trail?: string; highlight?: string; showTwisty?: boolean },
+		container: HTMLElement = this.listEl,
+	): void {
+		container.appendChild(this.createInteractiveRow(node, options));
+	}
+
+	private createInteractiveRow(
+		node: PageNode,
+		options: { expanded: boolean; current: boolean; trail?: string; highlight?: string; showTwisty?: boolean },
+	): HTMLElement {
 		const row = buildRow({
 			node,
 			...options,
 			metadata: this.metadataCache.get(node.id) ?? node.metadata,
 		});
-		this.listEl.appendChild(row);
 		const operations = this.service.operations;
 		row.addEventListener("focus", () => this.setFocusRing(node.id, false));
 		row.addEventListener("click", (event) => this.onRowClick(event, node));
@@ -251,6 +307,7 @@ export class PageTreeView extends ItemView {
 		});
 		// 移动端没有右键：长按 500ms 弹出同一套菜单。
 		if (!Platform.isDesktopApp) this.attachLongPress(row, node, operations);
+		return row;
 	}
 
 	private renderEmptyState(): void {
@@ -278,20 +335,69 @@ export class PageTreeView extends ItemView {
 		this.focusId = node.id;
 		const target = event.target as HTMLElement;
 		const canToggle = node.childIds.length > 0 && !this.searchTerm.trim();
-		const opensNote = node.kind !== "group" && !(canToggle && target.closest(".sp-icon"));
+		const clickedTwisty = canToggle && Boolean(target.closest(".sp-twisty"));
+		const opensNote = node.kind !== "group" && !clickedTwisty;
 		const shouldToggleParent = node.kind === "parent" && canToggle &&
-			(!opensNote || !this.expanded.has(node.id) || this.currentPageId() === node.id);
+			(clickedTwisty || !this.expanded.has(node.id) || this.currentPageId() === node.id);
 		if ((node.kind === "group" && canToggle) || shouldToggleParent) this.toggle(node);
 		this.setFocusRing(node.id);
 		if (opensNote) void openPage(this.plugin, node);
 	}
 
 	private toggle(node: PageNode): void {
+		this.setBranchExpanded(node, !this.expanded.has(node.id));
+	}
+
+	private setBranchExpanded(node: PageNode, expand: boolean): void {
 		if (node.childIds.length === 0) return;
-		if (this.expanded.has(node.id)) this.expanded.delete(node.id);
-		else this.expanded.add(node.id);
+		if (expand) this.expanded.add(node.id);
+		else this.expanded.delete(node.id);
 		void this.plugin.setExpandedIds(this.expanded);
-		this.render();
+
+		const itemEl = this.branchItems.get(node.id);
+		if (!itemEl) {
+			this.render();
+			return;
+		}
+		this.rows = flattenTree({
+			getRoots: () => this.service.getRoots(),
+			getChildren: (id) => this.service.getChildren(id),
+			expanded: this.expanded,
+		});
+		const row = findDirectChild(itemEl, "sp-row");
+		if (row) {
+			row.setAttribute("aria-expanded", String(expand));
+			const twisty = row.querySelector<HTMLElement>(".sp-twisty");
+			twisty?.toggleClass("is-open", expand);
+			twisty?.querySelector<HTMLElement>(".sp-twisty-fallback")?.toggleClass("is-open", expand);
+		}
+		const existingChildren = findDirectChild(itemEl, "sp-children");
+		if (expand) {
+			const fromHeight = existingChildren ? (this.animator.cancel(node.id) ?? 0) : undefined;
+			const childrenEl = existingChildren ?? itemEl.createDiv({ cls: "sp-children" });
+			if (existingChildren) {
+				this.clearDescendantBranches(existingChildren, node.id);
+				existingChildren.empty();
+			}
+			const current = this.currentPageId();
+			for (const child of this.service.getChildren(node.id)) {
+				this.appendBranch(childrenEl, child, current);
+			}
+			this.animator.expand(node.id, childrenEl, fromHeight);
+			void this.ensureMetadata(this.rows);
+		} else if (existingChildren) {
+			this.clearDescendantBranches(existingChildren, node.id);
+			this.animator.collapse(node.id, existingChildren);
+		}
+	}
+
+	private clearDescendantBranches(container: HTMLElement, rootId: string): void {
+		for (const el of Array.from(container.querySelectorAll<HTMLElement>(".sp-item"))) {
+			const id = el.getAttribute("data-item-id");
+			if (!id || id === rootId) continue;
+			this.animator.cancel(id);
+			this.branchItems.delete(id);
+		}
 	}
 
 	private onKeyDown(event: KeyboardEvent): void {
@@ -315,10 +421,15 @@ export class PageTreeView extends ItemView {
 			if (result.focusId) {
 				this.focusId = result.focusId;
 				if (result.expanded !== null) {
-					if (result.expanded) this.expanded.add(result.focusId);
-					else this.expanded.delete(result.focusId);
-					void this.plugin.setExpandedIds(this.expanded);
-					this.render();
+					const targetNode = this.service.index.current.nodes.get(result.focusId as PageId)
+						?? this.rows.find((row) => row.id === result.focusId);
+					if (targetNode) this.setBranchExpanded(targetNode, result.expanded);
+					else {
+						if (result.expanded) this.expanded.add(result.focusId);
+						else this.expanded.delete(result.focusId);
+						void this.plugin.setExpandedIds(this.expanded);
+						this.render();
+					}
 				}
 				this.setFocusRing(result.focusId);
 			}
@@ -450,4 +561,14 @@ export class PageTreeView extends ItemView {
 /** 属性选择器里的 id 可能含引号或中文标点，转义一次再查。 */
 function cssEscape(value: string): string {
 	return value.replace(/["\\]/g, "\\$&");
+}
+
+function findDirectChild(parent: HTMLElement, className: string): HTMLElement | undefined {
+	for (const child of Array.from(parent.children)) {
+		const el = child as HTMLElement & { hasClass?: (cls: string) => boolean };
+		if (typeof el.hasClass === "function" ? el.hasClass(className) : el.classList?.contains(className)) {
+			return el;
+		}
+	}
+	return undefined;
 }

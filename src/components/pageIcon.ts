@@ -24,7 +24,7 @@ export function renderPageIcon(el: HTMLElement, kind: NodeKind, metadata: PageMe
 		return;
 	}
 	if (icon) setIcon(el, icon.slice(LUCIDE_PREFIX.length).trim());
-	// 父页面图标同时是展开入口，无效的自定义图标也需要保留可点击的轮廓。
+	// 无效的自定义图标也保留默认轮廓，避免行内图标区塌陷。
 	if (!el.hasChildNodes()) {
 		setIcon(el, DEFAULT_ICON[kind]);
 		el.addClass("sp-icon-default");

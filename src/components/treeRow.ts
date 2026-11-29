@@ -1,4 +1,4 @@
-import { Platform } from "obsidian";
+import { Platform, setIcon } from "obsidian";
 import { PageNode } from "../models/pageNode";
 import { PageMetadata, EMPTY_METADATA } from "../models/pageMetadata";
 import { renderPageIcon } from "./pageIcon";
@@ -12,6 +12,8 @@ export interface RowOptions {
 	metadata?: PageMetadata;
 	/** 搜索命中时高亮的片段。 */
 	highlight?: string;
+	/** 是否保留左侧折叠图标槽位；搜索结果展平列表不显示。 */
+	showTwisty?: boolean;
 }
 
 /** 一行的 DOM 结构，纯构建函数：不订阅事件、不读写任何状态。 */
@@ -31,6 +33,22 @@ export function buildRow(options: RowOptions): HTMLElement {
 	if (current) row.addClass("is-current");
 	if (node.kind === "group") row.addClass("is-group");
 	if (node.kind === "parent") row.addClass("is-parent");
+
+	if (options.showTwisty !== false) {
+		const twisty = row.createSpan({ cls: "sp-twisty" });
+		twisty.setAttribute("aria-hidden", "true");
+		if (node.childIds.length > 0) {
+			if (expanded) twisty.addClass("is-open");
+			setIcon(twisty, "right-triangle");
+			// 宿主未渲染 SVG 时兜底文本箭头，避免折叠入口不可见。
+			if (!twisty.hasChildNodes()) {
+				twisty.addClass("sp-twisty-fallback");
+				twisty.setText("▸");
+			}
+		} else {
+			twisty.addClass("is-empty");
+		}
+	}
 
 	const icon = row.createSpan({ cls: "sp-icon" });
 	renderPageIcon(icon, node.kind, options.metadata ?? EMPTY_METADATA);

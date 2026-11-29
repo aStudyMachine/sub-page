@@ -77,11 +77,25 @@
 	box-shadow: inset 0 0 0 2px var(--interactive-accent);
 }
 
+.sp-item {
+	margin: 0;
+	padding: 0;
+}
+
+.sp-children {
+	margin: 0;
+	padding: 0;
+}
+
+.sp-children.is-collapsing {
+	pointer-events: none;
+}
+
 .sp-row {
 	display: flex;
 	align-items: center;
 	gap: var(--size-2-1);
-	/* 缩进靠 CSS 变量，行本身在 DOM 里是扁平的 —— 拖拽、键盘导航都不用管层级。 */
+	/* 缩进靠 --sp-depth CSS 变量，.sp-item/.sp-children 只承载展开折叠高度动画；拖拽与键盘导航仍通过 .sp-row 查询。 */
 	padding: 2px var(--size-4-2);
 	padding-inline-start: calc(var(--size-2-3) + var(--sp-depth, 0) * 17px);
 	border-radius: var(--radius-s);
@@ -125,6 +139,52 @@
 
 .sp-row.is-drop-after {
 	box-shadow: inset 0 -2px 0 0 var(--interactive-accent);
+}
+
+.sp-twisty {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 14px;
+	height: 14px;
+	color: var(--nav-collapse-icon-color, var(--text-faint));
+	font-size: 9px;
+}
+
+.sp-twisty:hover {
+	color: var(--text-normal);
+}
+
+.sp-twisty svg.svg-icon {
+	width: 10px;
+	height: 10px;
+	stroke-width: 4px;
+	transition: transform 0.1s ease-in-out;
+}
+
+/* Obsidian 的 right-triangle 默认朝下（展开态），折叠时逆时针旋转 90° 朝右。 */
+.sp-twisty:not(.is-open) svg.svg-icon {
+	transform: rotate(-90deg);
+}
+
+.sp-twisty-fallback {
+	transition: transform 0.1s ease-in-out;
+}
+
+.sp-twisty-fallback.is-open {
+	transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sp-twisty svg.svg-icon,
+	.sp-twisty-fallback {
+		transition: none;
+	}
+}
+
+.sp-twisty.is-empty {
+	visibility: hidden;
 }
 
 .sp-icon {

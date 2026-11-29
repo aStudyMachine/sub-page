@@ -103,7 +103,7 @@ setTimeout(() => require('electron').remote.app.quit(), 50);
 | 展开态 | `aria-expanded="true"` / `aria-level` / `style="--sp-depth: N"` |
 | 当前页高亮 | `.sp-row.is-current` |
 | 键盘焦点框 | `.sp-row.is-focused` |
-| 行内图标 | `.sp-icon`（父页面是 📁 之类文本，叶子是 lucide svg） |
+| 行内图标 | `.sp-twisty`（折叠箭头，叶子保留占位、搜索隐藏）、`.sp-icon`（父页面是叠页图标或自定义图标，叶子是 lucide svg） |
 | 搜索框 | `input.sp-search`（在 `.sp-toolbar` 里） |
 | 新建按钮 | `.sp-toolbar .sp-icon-button` |
 | 右键菜单 | `.menu` + `.menu-item`（**DOM 实现，不是原生菜单**） |
