@@ -101,12 +101,20 @@ export function openPageMenuAt(plugin: SubPagePlugin, position: { x: number; y: 
 				.setIcon("external-link")
 				.onClick(onCurrentRoot(() => void openInNewTab(plugin, node))),
 		);
+		if (Platform.isDesktopApp && node.filePath) {
+			menu.addItem((item) =>
+				item
+					.setTitle(t("menu.openWithDefaultApp"))
+					.setIcon("arrow-up-right")
+					.onClick(onCurrentRoot(() => openWithDefaultApp(plugin, node))),
+			);
+		}
 		if (Platform.isDesktopApp) {
 			menu.addItem((item) =>
 				item
 					.setTitle(t("menu.revealInExplorer"))
 					.setIcon("folder-open")
-					.onClick(onCurrentRoot(() => revealInExplorer(plugin, node))),
+					.onClick(onCurrentRoot(() => revealInSystemExplorer(plugin, node))),
 			);
 		}
 		menu.addSeparator();
@@ -204,14 +212,26 @@ async function openInNewTab(plugin: SubPagePlugin, node: PageNode): Promise<void
 	await plugin.app.workspace.openLinkText(node.filePath, "", true);
 }
 
-/** 在文件浏览器里定位。走 leaf 视图而不是 `app.internalPlugins`：后者没有类型声明。 */
-function revealInExplorer(plugin: SubPagePlugin, node: PageNode): void {
+type DesktopApp = SubPagePlugin["app"] & {
+	openWithDefaultApp?: (path: string) => void;
+	showInFolder?: (path: string) => void;
+};
+
+/** 使用系统默认应用打开对应笔记文件（仅桌面端可用）。 */
+function openWithDefaultApp(plugin: SubPagePlugin, node: PageNode): void {
 	if (!node.filePath) return;
 	const file = plugin.app.vault.getAbstractFileByPath(node.filePath);
 	if (!(file instanceof TFile)) return;
-	const explorer = plugin.app.workspace.getLeavesOfType("file-explorer")[0];
-	const view = explorer?.view as { revealInFolder?: (file: TFile) => void } | undefined;
-	view?.revealInFolder?.(file);
+	(plugin.app as DesktopApp).openWithDefaultApp?.(file.path);
+}
+
+/** 在系统文件资源管理器中定位笔记文件或分组目录（仅桌面端可用）。 */
+function revealInSystemExplorer(plugin: SubPagePlugin, node: PageNode): void {
+	const targetPath = node.filePath ?? node.folderPath;
+	if (!targetPath) return;
+	const target = plugin.app.vault.getAbstractFileByPath(targetPath);
+	if (!target) return;
+	(plugin.app as DesktopApp).showInFolder?.(target.path);
 }
 
 export async function openPage(plugin: SubPagePlugin, node: PageNode | undefined): Promise<void> {

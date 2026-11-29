@@ -43,6 +43,7 @@ const ZH: Record<string, string> = {
 	"menu.copyAbsolutePath": "复制绝对路径",
 	"menu.copyRelativePath": "复制相对路径",
 	"menu.openInNewTab": "在新标签页打开",
+	"menu.openWithDefaultApp": "使用默认应用打开",
 	"menu.pair": "升级为父页面",
 	"menu.pairFolder": "在这里新建页面",
 	"menu.unpair": "解除配对（降级为普通页面）",
@@ -50,7 +51,7 @@ const ZH: Record<string, string> = {
 	"menu.moveDown": "下移",
 	"menu.moveTop": "移到最前",
 	"menu.moveBottom": "移到最后",
-	"menu.revealInExplorer": "在文件浏览器中显示",
+	"menu.revealInExplorer": "在文件资源管理器中显示",
 
 	"action.newPage": "新建页面",
 	"action.chooseRoot": "选择页面根目录",
@@ -204,6 +205,7 @@ const EN: Record<string, string> = {
 	"menu.copyAbsolutePath": "Copy absolute path",
 	"menu.copyRelativePath": "Copy relative path",
 	"menu.openInNewTab": "Open in new tab",
+	"menu.openWithDefaultApp": "Open in default app",
 	"menu.pair": "Turn into parent page",
 	"menu.pairFolder": "New page here",
 	"menu.unpair": "Unpair (back to plain page)",
@@ -211,7 +213,7 @@ const EN: Record<string, string> = {
 	"menu.moveDown": "Move down",
 	"menu.moveTop": "Move to top",
 	"menu.moveBottom": "Move to bottom",
-	"menu.revealInExplorer": "Reveal in file explorer",
+	"menu.revealInExplorer": "Show in system explorer",
 
 	"action.newPage": "New page",
 	"action.chooseRoot": "Choose page root",

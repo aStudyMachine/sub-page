@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Platform, TFile } from "obsidian";
 import type { Command, MarkdownPostProcessorContext } from "obsidian";
 import { registerCommands } from "../../src/commands";
 import { openPageMenuAt } from "../../src/components/pageContextMenu";
@@ -19,6 +20,9 @@ const menu = vi.hoisted(() => ({
 
 vi.mock("obsidian", () => ({
 	Platform: { isDesktopApp: false },
+	TFile: class {
+		constructor(public path = "") {}
+	},
 	Notice: class {},
 	ItemView: class {},
 	Modal: class {},
@@ -257,6 +261,78 @@ describe("侧栏菜单复制路径", () => {
 		} finally {
 			vi.unstubAllGlobals();
 		}
+	});
+});
+
+describe("侧栏菜单桌面端系统打开与定位", () => {
+	it.each([
+		["笔记.md", "笔记.md", true],
+		["父页面", "父页面/父页面.md", true],
+		["分组", "分组", false],
+	])("桌面端 %s 菜单项显隐、顺序与宿主调用", async (pageId, targetPath, expectOpenWithDefaultApp) => {
+		const h = await harness(new FakeVault({
+			"页面根/笔记.md": "",
+			"页面根/父页面/父页面.md": "",
+			"页面根/分组/子页.md": "",
+		}), "页面根");
+		const relativePath = `页面根/${targetPath}`;
+		const openWithDefaultApp = vi.fn();
+		const showInFolder = vi.fn();
+		const getAbstractFileByPath = vi.fn((path: string) =>
+			path.endsWith(".md") ? new (TFile as unknown as new (p: string) => TFile)(path) : { path },
+		);
+		const plugin = {
+			app: {
+				vault: { getAbstractFileByPath },
+				openWithDefaultApp,
+				showInFolder,
+			},
+			t: (key: string) => key,
+			service: { getAbsolutePath: () => null, isCurrentOperationSource: () => true },
+		} as unknown as SubPagePlugin;
+
+		const previous = Platform.isDesktopApp;
+		(Platform as { isDesktopApp: boolean }).isDesktopApp = true;
+		try {
+			menu.items.clear();
+			openPageMenuAt(plugin, { x: 0, y: 0 }, { node: h.index.getNode(id(pageId))! });
+			const keys = Array.from(menu.items.keys());
+			const openNewTabIdx = keys.indexOf("menu.openInNewTab");
+			const revealIdx = keys.indexOf("menu.revealInExplorer");
+			expect(openNewTabIdx).toBeGreaterThan(-1);
+			expect(revealIdx).toBeGreaterThan(openNewTabIdx);
+
+			if (expectOpenWithDefaultApp) {
+				const openDefaultIdx = keys.indexOf("menu.openWithDefaultApp");
+				expect(openDefaultIdx).toBe(openNewTabIdx + 1);
+				expect(revealIdx).toBe(openDefaultIdx + 1);
+				menu.items.get("menu.openWithDefaultApp")!();
+				expect(openWithDefaultApp).toHaveBeenCalledExactlyOnceWith(relativePath);
+			} else {
+				expect(menu.items.has("menu.openWithDefaultApp")).toBe(false);
+				expect(revealIdx).toBe(openNewTabIdx + 1);
+			}
+
+			menu.items.get("menu.revealInExplorer")!();
+			expect(showInFolder).toHaveBeenCalledExactlyOnceWith(relativePath);
+		} finally {
+			(Platform as { isDesktopApp: boolean }).isDesktopApp = previous;
+		}
+	});
+
+	it("移动端隐藏使用默认应用打开和在文件资源管理器中显示", async () => {
+		const h = await harness(new FakeVault({
+			"页面根/笔记.md": "",
+		}), "页面根");
+		const plugin = {
+			app: {},
+			t: (key: string) => key,
+			service: { getAbsolutePath: () => null, isCurrentOperationSource: () => true },
+		} as unknown as SubPagePlugin;
+		menu.items.clear();
+		openPageMenuAt(plugin, { x: 0, y: 0 }, { node: h.index.getNode(id("笔记.md"))! });
+		expect(menu.items.has("menu.openWithDefaultApp")).toBe(false);
+		expect(menu.items.has("menu.revealInExplorer")).toBe(false);
 	});
 });
 
