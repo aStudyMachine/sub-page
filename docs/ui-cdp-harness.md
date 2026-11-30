@@ -2,7 +2,7 @@
 
 用 Chrome DevTools Protocol 驱动真实 Obsidian（Electron），把 `CONTRIBUTING.md` 的手动验收清单变成可重复执行的断言。
 
-状态：Phase A（可行性验证）与 Phase B（`tests/e2e/` 框架 + `npm run test:e2e`）均已完成。当前有 10 条场景用例，见 §8。
+状态：Phase A（可行性验证）与 Phase B（`tests/e2e/` 框架 + `npm run test:e2e`）均已完成。当前有 11 条场景用例，见 §8。
 
 ## 1. 可行性结论
 
@@ -103,7 +103,7 @@ setTimeout(() => require('electron').remote.app.quit(), 50);
 | 展开态 | `aria-expanded="true"` / `aria-level` / `style="--sp-depth: N"` |
 | 当前页高亮 | `.sp-row.is-current` |
 | 键盘焦点框 | `.sp-row.is-focused` |
-| 行内图标 | `.sp-icon`（父页面是 📁 之类文本，叶子是 lucide svg） |
+| 行内图标 | `.sp-twisty`（折叠箭头，叶子保留占位、搜索隐藏）、`.sp-icon`（父页面是叠页图标或自定义图标，叶子是 lucide svg） |
 | 搜索框 | `input.sp-search`（在 `.sp-toolbar` 里） |
 | 新建按钮 | `.sp-toolbar .sp-icon-button` |
 | 右键菜单 | `.menu` + `.menu-item`（**DOM 实现，不是原生菜单**） |
@@ -143,7 +143,7 @@ setTimeout(() => require('electron').remote.app.quit(), 50);
 | 5 卡片视图 | 已验证 | 切阅读视图后读到 `.sp-block-cards`、「2 个子页面」、`设计` 无描述 / `需求` 带描述 |
 | 6 列表视图与顺序 | 已验证 | `.sp-block-list` 下 `常见问题` 在 `快速开始` 之前 |
 | 7–8 空状态块 | 可自动化 | 选择器与 5/6 相同，断言 `.sp-empty` 文案 |
-| 9 搜索命中 | 已验证 | 输入 `内存` 后只剩 `Java/jvm/堆内存.md`，`mark` 内容为 `内存`；Esc 后恢复 11 行 |
+| 9 搜索命中 | 已验证 | 输入 `内存` 后只剩 `Java/jvm/堆内存.md`，`mark` 内容为 `内存`。打开命中项后按 Esc，树视图保留已展开的祖先和活动行高亮 |
 | 10 新建页面 | 已验证 | 工具栏 `+` → 填 `最终测试页` → 磁盘出现文件、正文 `# 最终测试页`、树里出现 |
 | 11 改名 + 反链 | 已验证 | 右键 `项目A` → 改名 `项目A改` → 目录改名、`笔记规范.md` 变成 `[[项目A改]]` |
 | 12–13 含空格 / 只改大小写 | 可自动化 | 与 11 同一条链路，断言换成文件名 |
@@ -153,7 +153,7 @@ setTimeout(() => require('electron').remote.app.quit(), 50);
 | 17 定位当前页面 | 已验证 | `reveal-current` 后 `.sp-row.is-focused` 与 `.is-current` 都是 `Java/jvm/堆内存.md`，`Java`/`jvm` 自动展开 |
 | 18–21 拖拽 | 18 已验证 | 真实鼠标拖拽把 `设计` 变成 `Java/设计.md` 并落盘；19–21 机制相同，19 断言 `order.json`、20 断言树不变、21 拖到空白区 |
 | 22–23 删除父页面 | 已验证 | 弹窗文本含「直接子页面 2 个，全部后代 2 个」；取消 `同时删除` 后目录还在、只剩两个叶子，行降级为 `.is-group` |
-| 24 删除不进回收站 | 可自动化 | 删除弹窗第二个开关即「移到回收站」，断言 `.trash` 里没有同名文件 |
+| 24 删除遵循宿主偏好 | 已验证 | 在样例库分别设置库内回收站和永久删除，通过插件弹窗确认后检查原路径和 `.trash` |
 | 25–26 外部改动 | 已验证 | 外部新建 250–500 ms 内出现、外部改名 500 ms 内跟上 |
 | 27 重启后展开态 | 已验证 | 退出前 `.sp-row[aria-expanded="true"]` 与 `data.json` 的 `expandedIds` 都是 `["手册","项目A改","Java"]`，重启后两者一致 |
 
@@ -212,6 +212,7 @@ npm run test:e2e:strict   # 不可用时以 1 退出；发版前用这个
 | `08-page-root` 页面根空状态 | | 空目录可新建页面，缺失目录显示设置入口 |
 | `09-block-sort` 正文块排序 | 6 | 自然名称、手动顺序、保存笔记后的修改时间顺序 |
 | `10-drag-between` 跨目录拖放 | 19 | 合成拖放事件验证文件移动、侧栏行位置以及 `order.json` |
+| `11-delete-preference` 删除遵循宿主偏好 | 24 | 真机通过侧栏删除，分别验证库内回收站与永久删除 |
 
 `07` 会在自己的临时库里退出再重启，不需要额外准备。
 
@@ -226,8 +227,10 @@ npm run test:e2e:strict   # 不可用时以 1 退出；发版前用这个
 ### 已知限制与踩坑
 
 - **`Input.dispatchMouseEvent` 的 `mouseMoved` 会卡 5 s**（最小化和屏幕外都一样，像是等一个永远不来的 ack）。点击只发 `mousePressed` + `mouseReleased` 即可。跨目录拖放用例通过合成事件验证落盘与顺序，鼠标命中与拖动中的视觉反馈仍需人工检查。
+- **分支动画期间子行已挂载，但可能仍被裁切**。展开后要点子行时，等 `elementFromPoint()` 命中行中心再发 CDP 点击，见 [打开并高亮用例](../tests/e2e/cases/02-open-highlight.e2e.mjs)。
+- **Obsidian 的活动文件可能先于侧栏高亮更新**。搜索打开笔记后，等待 `.is-current` 确认侧栏已处理 `file-open`，再清空搜索并验证祖先展开状态，见 [搜索用例](../tests/e2e/cases/04-search.e2e.mjs)。
 - **截图没有进用例**。恢复窗口挪到屏幕外那一步无法证明用户没看到一帧，视觉项继续人工（见 §6）。需要证据时按 §2 的「后台化」手动跑一次。
-- 仍未覆盖：7–8、12–15、20–21、24。机制都在 §5 标了「可自动化」，属于第二批。
+- 仍未覆盖：7–8、12–15、20–21。机制都在 §5 标了「可自动化」，属于第二批。
 - 插件在**复用预置信任 profile** 时的启动加载失败，是宿主加载时序问题，不改 `src/` 的前提下用「显式 enable 一次」绕开；全新 profile 不触发。
 
 ### 排查顺序

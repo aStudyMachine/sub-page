@@ -1,4 +1,5 @@
 import { Menu, Notice, Platform, TFile, setIcon } from "obsidian";
+import type { DeleteOptions } from "../core/pageOperationService";
 import { PageId } from "../models/pageId";
 import { PageNode } from "../models/pageNode";
 import type SubPagePlugin from "../main";
@@ -100,12 +101,20 @@ export function openPageMenuAt(plugin: SubPagePlugin, position: { x: number; y: 
 				.setIcon("external-link")
 				.onClick(onCurrentRoot(() => void openInNewTab(plugin, node))),
 		);
+		if (Platform.isDesktopApp && node.filePath) {
+			menu.addItem((item) =>
+				item
+					.setTitle(t("menu.openWithDefaultApp"))
+					.setIcon("arrow-up-right")
+					.onClick(onCurrentRoot(() => openWithDefaultApp(plugin, node))),
+			);
+		}
 		if (Platform.isDesktopApp) {
 			menu.addItem((item) =>
 				item
 					.setTitle(t("menu.revealInExplorer"))
 					.setIcon("folder-open")
-					.onClick(onCurrentRoot(() => revealInExplorer(plugin, node))),
+					.onClick(onCurrentRoot(() => revealInSystemExplorer(plugin, node))),
 			);
 		}
 		menu.addSeparator();
@@ -203,14 +212,26 @@ async function openInNewTab(plugin: SubPagePlugin, node: PageNode): Promise<void
 	await plugin.app.workspace.openLinkText(node.filePath, "", true);
 }
 
-/** 在文件浏览器里定位。走 leaf 视图而不是 `app.internalPlugins`：后者没有类型声明。 */
-function revealInExplorer(plugin: SubPagePlugin, node: PageNode): void {
+type DesktopApp = SubPagePlugin["app"] & {
+	openWithDefaultApp?: (path: string) => void;
+	showInFolder?: (path: string) => void;
+};
+
+/** 使用系统默认应用打开对应笔记文件（仅桌面端可用）。 */
+function openWithDefaultApp(plugin: SubPagePlugin, node: PageNode): void {
 	if (!node.filePath) return;
 	const file = plugin.app.vault.getAbstractFileByPath(node.filePath);
 	if (!(file instanceof TFile)) return;
-	const explorer = plugin.app.workspace.getLeavesOfType("file-explorer")[0];
-	const view = explorer?.view as { revealInFolder?: (file: TFile) => void } | undefined;
-	view?.revealInFolder?.(file);
+	(plugin.app as DesktopApp).openWithDefaultApp?.(file.path);
+}
+
+/** 在系统文件资源管理器中定位笔记文件或分组目录（仅桌面端可用）。 */
+function revealInSystemExplorer(plugin: SubPagePlugin, node: PageNode): void {
+	const targetPath = node.filePath ?? node.folderPath;
+	if (!targetPath) return;
+	const target = plugin.app.vault.getAbstractFileByPath(targetPath);
+	if (!target) return;
+	(plugin.app as DesktopApp).showInFolder?.(target.path);
 }
 
 export async function openPage(plugin: SubPagePlugin, node: PageNode | undefined): Promise<void> {
@@ -223,7 +244,7 @@ export async function openPage(plugin: SubPagePlugin, node: PageNode | undefined
 
 export async function requestDelete(plugin: SubPagePlugin, node: PageNode): Promise<void> {
 	const operations = plugin.service.operations;
-	const run = async (options: { withChildren: boolean; useTrash: boolean }): Promise<void> => {
+	const run = async (options: DeleteOptions): Promise<void> => {
 		const result = await operations.deletePage(node.id, options);
 		if (!result.ok) {
 			new Notice(result.message);
@@ -234,7 +255,7 @@ export async function requestDelete(plugin: SubPagePlugin, node: PageNode): Prom
 	};
 
 	if (!plugin.settings.confirmDelete) {
-		await run({ withChildren: node.kind !== "leaf", useTrash: true });
+		await run({ withChildren: node.kind !== "leaf" });
 		return;
 	}
 	new DeletePageModal(plugin.app, plugin, node, (options) => void run(options)).open();

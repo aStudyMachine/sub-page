@@ -52,7 +52,7 @@
 
 **现象**：`icon: "📁"` 在文件里写了，侧栏一直显示兜底的 📘。
 **根因**：`PageTreeView.metadataCache` 声明了但从没被填充，渲染时 `?? node.metadata` 永远落到空的 `EMPTY_METADATA`。
-**对策**：`render()` 末尾调 `ensureMetadata(rows)` 补读；只有真的读到自定义值时重画一次，否则不闪。
+**对策**：`render()` 与分支展开末尾调 `ensureMetadata(rows)` 补读；读到自定义值时优先原位替换单个 `.sp-row`（避免打断展开动画），仅在无法局部定位时才整树 `render()`，无自定义值则不重画。
 
 ### 2.8 移动端长按不该有第二套菜单
 
@@ -170,7 +170,7 @@ spec:198「布局就绪后扫描」与 main.ts 在 onload 首扫的偏差仍在�
 
 **根因**：把「按受影响范围放行 UI 验收」扩大成了「预审也可以省」。预审是候选合入 `main` 之前唯一能拦下 Error 的环节；正式评审一旦 Error，同版本不能重发，只能升 `0.1.x+1`。
 
-**对策**：候选推独立分支 → 门户 **Review branch** → 报告 `Completed`、零 Error、Build verification Pass → 记录报告 SHA 与保留 Warning → 才合 `main`。预审不可用就停下来问用户，不静默跳过。修完重新预审，不能带 Error 进正式评审。
+**对策**：按[门户评审门禁](obsidian-community-release.md#门户评审)操作。候选分支零 Error 后才能合入 `main`，正式评审时确认 Build verification。0.1.3 的候选预审报告只包含源代码和依赖扫描。
 
 **沉淀经验**：时间紧时可省的只有手动 UI 清单里与改动无关的条目；预审、构建证明核验、校验和比对不在可省范围。这条已写进 `AGENTS.md` 硬约束与发布 Skill。
 
@@ -211,3 +211,11 @@ spec:198「布局就绪后扫描」与 main.ts 在 onload 首扫的偏差仍在�
 **现象**：侧栏已监听 F2，搜索结果也已聚焦，但按键仍由 Obsidian 的标题编辑命令处理。
 
 **对策**：在侧栏所属窗口的捕获阶段检查 F2，只在事件来自页面树行且已执行侧栏动作时拦截。用 CDP 发送真实键盘事件，断言打开的重命名框与聚焦的搜索命中项一致。见 [搜索验收用例](../tests/e2e/cases/04-search.e2e.mjs)。
+
+### 2.32 树展开折叠动画需要原位保留行并释放 forwards 高度锁
+
+**现象**：仅给 `.sp-twisty svg.svg-icon` 配置 `transition: transform 0.1s ease-in-out` 时箭头仍瞬间跳变；展开子分支后若未解除动画终态，再展开孙节点会被裁切。
+
+**根因**：全树 `listEl.empty()` 重建时，新 DOM 节点一出生就是目标态，缺少前态到后态切换，CSS `transition` 与高度滑入均不会触发；Web Animations 使用 `fill: "forwards"` 后，动画完成仍会锁死 `height` / `minHeight`。
+
+**对策**：非搜索模式下用 `.sp-item`（`.sp-row` + `.sp-children`）组织分支，点击或 `←`/`→` 展开折叠时原位切换父 `.sp-row` 与 `.sp-twisty`；通过 `BranchAnimator` 对齐原生文件树参数（`100ms`，展开 `cubic-bezier(0.3, 0.2, 0.5, 1)`、折叠 `cubic-bezier(0.02, 0.01, 0.47, 1)`）驱动 `.sp-children` 高度过渡，展开 `finished` 后 `cancel()` 动画以释放内联高度锁，折叠则到完成后再 `remove()`，并处理连击中断衔接与 `prefers-reduced-motion`。见 [分支过渡动画](../src/views/branchTransition.ts) 与 [侧栏视图测试](../tests/unit/pageTreeView.test.ts)。

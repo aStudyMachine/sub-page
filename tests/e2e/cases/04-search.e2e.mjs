@@ -29,6 +29,7 @@ export async function run(ctx) {
   const hit = await hitText(ctx.page);
   assert.equal(hit.id, hitId);
   assert.equal(hit.mark, "内存", "命中片段应高亮");
+  assert.equal(await page.ev("!!document.querySelector('.sp-row .sp-twisty')"), false);
   assert.equal(await view.row("Java"), null, "分组目录不应出现在搜索结果里");
 
   await pressKey(page, "Tab", "Tab", 9);
@@ -40,6 +41,10 @@ export async function run(ctx) {
   await pressKey(page, "Enter", "Enter", 13);
   await waitFor(() => page.ev(`app.workspace.getActiveFile()?.path === ${JSON.stringify(hitId)}`), {
     label: "Enter 打开命中的页面",
+  });
+  // 活动文件先更新，侧栏还要等待宿主的 file-open 事件。
+  await waitFor(async () => (await view.current()).includes(hitId), {
+    label: "搜索命中项高亮",
   });
 
   const focusHit = () => page.ev("document.querySelector('.sp-row[tabindex=\"0\"]').focus()");
@@ -60,8 +65,10 @@ export async function run(ctx) {
 
   await page.ev("document.querySelector('.sp-search').focus()");
   await box.clear();
-  await view.waitCount(11);
+  await view.waitTitle("首页");
   assert.equal(await box.value(), "", "Esc 应清空搜索框");
+  assert.equal(await view.isExpanded("jvm"), true, "搜索打开笔记后保留祖先展开状态");
+  assert.ok((await view.current()).includes(hitId), "返回树时高亮活动笔记");
 
   // 分组目录不参与搜索：路径里带 Java，但标题不含。
   await box.type("java");
@@ -71,5 +78,6 @@ export async function run(ctx) {
   assert.equal(await page.ev("!!document.querySelector('.sp-tree [tabindex=\"0\"]')"), false);
 
   await box.clear();
-  await view.waitCount(11);
+  await view.waitTitle("首页");
+  assert.equal(await box.value(), "");
 }

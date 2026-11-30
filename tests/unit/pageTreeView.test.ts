@@ -7,6 +7,10 @@ import { PageTreeView } from "../../src/views/pageTreeView";
 
 vi.mock("obsidian", async (importOriginal) => ({
 	...await importOriginal<typeof import("obsidian")>(),
+	Platform: { isDesktopApp: true },
+	setIcon: (el: { createSpan?: (opts?: { cls?: string }) => unknown }) => {
+		el.createSpan?.({ cls: "svg-icon" });
+	},
 	Modal: class {},
 	ItemView: class {
 		constructor(leaf: { app: unknown }) {
@@ -89,8 +93,9 @@ async function openTree(
 		setSaved: (ids: string[]) => { saved = new Set(ids); },
 		movePage,
 		openFile,
-		clickFolder: (icon = false) => view["onRowClick"](
-			{ target: { closest: () => icon ? {} : null } } as unknown as MouseEvent, branch as PageNode,
+		clickFolder: (selector: ".sp-twisty" | ".sp-icon" | null = null) => view["onRowClick"](
+			{ target: { closest: (query: string) => query === selector ? {} : null } } as unknown as MouseEvent,
+			branch as PageNode,
 		),
 		press: (key: string) => view["onKeyDown"]({
 			key,
@@ -104,16 +109,26 @@ async function openTree(
 	};
 }
 
-it("点击折叠的父页面标题立即展开并打开笔记，图标只切换展开状态", async () => {
+it("点击父页面标题或图标立即展开并打开笔记，点击折叠箭头只切换展开状态", async () => {
 	const tree = await openTree([], parent);
 	tree.clickFolder();
 	expect(tree.openFile).toHaveBeenCalledWith(expect.objectContaining({ path: parent.filePath }));
 	expect(tree.rows.map((row) => row.id)).toContain(note.id);
-	tree.clickFolder(true);
+	tree.clickFolder(".sp-twisty");
 	expect(tree.rows.map((row) => row.id)).not.toContain(note.id);
-	tree.clickFolder(true);
+	tree.clickFolder(".sp-twisty");
 	expect(tree.rows.map((row) => row.id)).toContain(note.id);
 	expect(tree.openFile).toHaveBeenCalledTimes(1);
+
+	tree.clickFolder(".sp-twisty");
+	expect(tree.rows.map((row) => row.id)).not.toContain(note.id);
+	tree.clickFolder(".sp-icon");
+	expect(tree.openFile).toHaveBeenCalledTimes(2);
+	expect(tree.rows.map((row) => row.id)).toContain(note.id);
+	tree.open(parent.filePath);
+	tree.clickFolder(".sp-icon");
+	expect(tree.openFile).toHaveBeenCalledTimes(3);
+	expect(tree.rows.map((row) => row.id)).not.toContain(note.id);
 });
 
 it.each([note.filePath, other.filePath])("从 %s 打开已展开的父页面时保留子页面，再点才折叠", async (path) => {
@@ -193,4 +208,209 @@ it("重绘每次都重读设置，折叠态在连续重绘间保持稳定", asyn
 	tree.view.render();
 	expect(tree.rows.map((row) => row.id)).toContain(note.id);
 	expect(tree.setCalls()).toBe(0);
+});
+
+it("展开折叠原位切换父行箭头且不重建父行 DOM，metadata 刷新不打断动画", async () => {
+	interface DomStub {
+		tag: string;
+		parent: DomStub | null;
+		children: DomStub[];
+		classes: Set<string>;
+		attrs: Record<string, string>;
+		style: { overflowY: string; setProperty(name: string, value: string): void };
+		ownerDocument: { activeElement: null; defaultView: null };
+		scrollHeight: number;
+		text: string;
+		animateCalls: number;
+		finishLast?: () => void;
+		addClass(...names: string[]): void;
+		removeClass(...names: string[]): void;
+		toggleClass(name: string, force: boolean): void;
+		hasClass(name: string): boolean;
+		setAttribute(name: string, value: string): void;
+		getAttribute(name: string): string | null;
+		removeAttribute(name: string): void;
+		setText(value: string): void;
+		appendText(value: string): void;
+		hasChildNodes(): boolean;
+		empty(): void;
+		remove(): void;
+		appendChild(child: DomStub): void;
+		replaceWith(next: DomStub): void;
+		addEventListener(): void;
+		contains(target: unknown): boolean;
+		focus(): void;
+		getBoundingClientRect(): { height: number };
+		createDiv(opts?: { cls?: string; attr?: Record<string, string>; text?: string }): DomStub;
+		createSpan(opts?: { cls?: string; text?: string }): DomStub;
+		querySelector(selector: string): DomStub | null;
+		querySelectorAll(selector: string): DomStub[];
+		animate(): Animation;
+	}
+	const makeEl = (tag: string, opts?: { cls?: string; attr?: Record<string, string>; text?: string }): DomStub => {
+		const el: DomStub = {
+			tag,
+			parent: null,
+			children: [],
+			classes: new Set((opts?.cls ?? "").split(/\s+/).filter(Boolean)),
+			attrs: { ...(opts?.attr ?? {}) },
+			style: { overflowY: "", setProperty: () => {} },
+			ownerDocument: { activeElement: null, defaultView: null },
+			scrollHeight: 80,
+			text: opts?.text ?? "",
+			animateCalls: 0,
+			addClass: (...names) => names.forEach((n) => el.classes.add(n)),
+			removeClass: (...names) => names.forEach((n) => el.classes.delete(n)),
+			toggleClass: (name, force) => { if (force) el.classes.add(name); else el.classes.delete(name); },
+			hasClass: (name) => el.classes.has(name),
+			setAttribute: (name, value) => { el.attrs[name] = value; },
+			getAttribute: (name) => el.attrs[name] ?? null,
+			removeAttribute: (name) => { delete el.attrs[name]; },
+			setText: (value) => { el.text = value; },
+			appendText: (value) => { el.text += value; },
+			hasChildNodes: () => el.children.length > 0,
+			empty: () => { el.children.length = 0; },
+			remove: () => {
+				if (!el.parent) return;
+				const idx = el.parent.children.indexOf(el);
+				if (idx >= 0) el.parent.children.splice(idx, 1);
+				el.parent = null;
+			},
+			appendChild: (child) => { child.parent = el; el.children.push(child); },
+			replaceWith: (next) => {
+				if (!el.parent) return;
+				const idx = el.parent.children.indexOf(el);
+				if (idx >= 0) { next.parent = el.parent; el.parent.children[idx] = next; }
+				el.parent = null;
+			},
+			addEventListener: () => {},
+			contains: () => false,
+			focus: () => {},
+			getBoundingClientRect: () => ({ height: el.scrollHeight }),
+			createDiv: (childOpts) => { const c = makeEl("div", childOpts); el.appendChild(c); return c; },
+			createSpan: (childOpts) => { const c = makeEl("span", childOpts); el.appendChild(c); return c; },
+			querySelector: (selector) => el.querySelectorAll(selector)[0] ?? null,
+			querySelectorAll: (selector) => {
+				const cls = selector.startsWith(".") ? selector.slice(1) : "";
+				const found: DomStub[] = [];
+				const walk = (node: DomStub) => {
+					for (const child of node.children) {
+						if (cls && child.classes.has(cls)) found.push(child);
+						walk(child);
+					}
+				};
+				walk(el);
+				return found;
+			},
+			animate: () => {
+				el.animateCalls += 1;
+				let resolve!: () => void;
+				let reject!: () => void;
+				const finished = new Promise<Animation>((res, rej) => {
+					resolve = () => res(animation);
+					reject = () => rej(new Error("aborted"));
+				});
+				const animation = { cancel: () => reject(), finished } as unknown as Animation;
+				el.finishLast = resolve;
+				return animation;
+			},
+		};
+		return el;
+	};
+
+	vi.stubGlobal("createDiv", (opts?: { cls?: string; attr?: Record<string, string>; text?: string }) => makeEl("div", opts));
+	try {
+		const fullParent: PageNode = {
+			id: parent.id!, title: "JVM", kind: "parent", filePath: parent.filePath!,
+			folderPath: "jvm", parentId: null, depth: 1, childIds: [note.id],
+			descendantCount: 1, metadata: {}, modifiedAt: 0, createdAt: 0,
+		};
+		const fullNote: PageNode = {
+			id: note.id, title: "GC", kind: "leaf", filePath: note.filePath,
+			folderPath: "jvm", parentId: parent.id!, depth: 2, childIds: [],
+			descendantCount: 0, metadata: {}, modifiedAt: 0, createdAt: 0,
+		};
+		let resolveNoteMeta!: (meta: { icon?: string; description?: string }) => void;
+		let saved = new Set<string>();
+		const listEl = makeEl("div", { cls: "sp-tree" });
+		const plugin = {
+			app: {
+				workspace: { getActiveFile: () => null, getLeaf: () => ({ openFile: async () => {} }), on: () => {} },
+				vault: { getAbstractFileByPath: () => null },
+				loadLocalStorage: () => true,
+			},
+			get expandedIds() { return new Set(saved); },
+			setExpandedIds: (ids: Set<string>) => { saved = new Set(ids); },
+			service: {
+				operations: {},
+				metadataEpoch: 1,
+				isCurrentOperationSource: () => true,
+				index: { current: { nodes: new Map([[fullParent.id, fullParent], [fullNote.id, fullNote]]) } },
+				getRoots: () => [fullParent],
+				getChildren: (id: PageId) => (id === fullParent.id ? [fullNote] : []),
+				getAncestors: () => [],
+				nodeForFilePath: () => null,
+				metadataFor: (id: PageId) => id === fullNote.id
+					? new Promise((res) => { resolveNoteMeta = res; })
+					: Promise.resolve({}),
+			},
+		} as unknown as SubPagePlugin;
+		const view = new PageTreeView({ app: plugin.app } as unknown as WorkspaceLeaf, plugin);
+		Object.assign(view, { buildChrome: () => {}, listEl, renderEmptyState: () => {} });
+		await view.onOpen();
+
+		const parentItem = listEl.children[0];
+		const parentRowBefore = parentItem.children[0];
+		const twistyBefore = parentRowBefore.querySelector(".sp-twisty")!;
+		expect(parentRowBefore.getAttribute("aria-expanded")).toBe("false");
+		expect(twistyBefore.hasClass("is-open")).toBe(false);
+
+		view["onRowClick"]({ target: { closest: (q: string) => q === ".sp-twisty" ? twistyBefore : null } } as unknown as MouseEvent, fullParent);
+		expect(parentItem.children[0]).toBe(parentRowBefore);
+		expect(parentRowBefore.getAttribute("aria-expanded")).toBe("true");
+		expect(twistyBefore.hasClass("is-open")).toBe(true);
+		const childrenEl = parentItem.children[1];
+		expect(childrenEl.hasClass("sp-children")).toBe(true);
+		expect(childrenEl.animateCalls).toBe(1);
+
+		// 子节点异步读取出自定义图标时，只原位替换子行，不销毁父行和正在动画的 .sp-children。
+		await vi.waitFor(() => expect(resolveNoteMeta).toBeTypeOf("function"));
+		resolveNoteMeta({ icon: "🔥" });
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(parentItem.children[0]).toBe(parentRowBefore);
+		expect(parentItem.children[1]).toBe(childrenEl);
+
+		// 完成展开动画后，再点击折叠，childrenEl 保留并在动画完成后才移除。
+		childrenEl.finishLast?.();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		view["onRowClick"]({ target: { closest: (q: string) => q === ".sp-twisty" ? twistyBefore : null } } as unknown as MouseEvent, fullParent);
+		expect(parentItem.children[0]).toBe(parentRowBefore);
+		expect(parentRowBefore.getAttribute("aria-expanded")).toBe("false");
+		expect(twistyBefore.hasClass("is-open")).toBe(false);
+		expect(childrenEl.hasClass("is-collapsing")).toBe(true);
+		expect(parentItem.children).toContain(childrenEl);
+
+		childrenEl.finishLast?.();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(parentItem.children).not.toContain(childrenEl);
+
+		// 子页元数据返回时分支已开始折叠，更新缓存不应触发全树重绘。
+		view["metadataCache"].delete(fullNote.id);
+		view["setBranchExpanded"](fullParent, true);
+		const collapsingChildren = parentItem.children[1];
+		view["setBranchExpanded"](fullParent, false);
+		resolveNoteMeta({ icon: "🔥" });
+		await vi.waitFor(() => expect(view["metadataCache"].get(fullNote.id)).toEqual({ icon: "🔥" }));
+		expect(listEl.children[0]).toBe(parentItem);
+		expect(collapsingChildren.hasClass("is-animating")).toBe(true);
+		collapsingChildren.finishLast?.();
+		await Promise.resolve();
+		expect(parentItem.children).not.toContain(collapsingChildren);
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });
