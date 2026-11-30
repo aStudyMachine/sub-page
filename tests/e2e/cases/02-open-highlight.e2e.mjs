@@ -23,10 +23,16 @@ export async function run(ctx) {
   // sandbox 默认展开 Java，所以 并发 一开始就可见；点它展开自己的子页，再点叶子。
   assert.equal(await view.isExpanded("Java"), true, "夹具里 Java 默认展开");
   await view.click("并发");
-  await view.waitCount(12);
   assert.equal(await view.isExpanded("并发"), true);
   assert.deepEqual(await view.current(), ["项目A/需求.md"], "展开分组不应改变高亮");
 
+  // 子行会在高度动画刚开始时入 DOM，裁切结束后才保证可点击。
+  await waitFor(() => ctx.page.ev(`(() => {
+    const row = document.querySelector('.sp-row[data-id="Java/并发/线程池.md"]');
+    if (!row) return false;
+    const { x, y, width, height } = row.getBoundingClientRect();
+    return row.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })()`), { label: "线程池 行可点击" });
   await view.click("线程池");
   await waitFor(
     () => ctx.page.ev(`window.app.workspace.getActiveFile()?.path === 'Java/并发/线程池.md'`),

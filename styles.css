@@ -91,6 +91,10 @@
 	pointer-events: none;
 }
 
+.sp-children.is-animating {
+	overflow-y: clip;
+}
+
 .sp-row {
 	display: flex;
 	align-items: center;

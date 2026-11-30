@@ -1,6 +1,6 @@
 /**
  * 树分支展开/折叠高度过渡，参数对齐 Obsidian 原生文件树（100ms + 对应贝塞尔曲线）。
- * 动画过程中只做视觉裁切，完成后解除内联锁定以便子孙后续继续展开。
+ * 动画过程中只做视觉裁切，结束后解除裁切以便子孙继续展开。
  */
 export const TREE_ANIM_DURATION_MS = 100;
 export const TREE_EXPAND_EASING = "cubic-bezier(0.3, 0.2, 0.5, 1)";
@@ -22,7 +22,7 @@ export class BranchAnimator {
 		const currentHeight = readVisualHeight(entry.element);
 		this.active.delete(id);
 		entry.animation.cancel();
-		entry.element.style.overflowY = "";
+		entry.element.removeClass("is-animating");
 		return currentHeight;
 	}
 
@@ -44,7 +44,6 @@ export class BranchAnimator {
 		if (prefersReducedMotion() || typeof childrenEl.animate !== "function" || targetHeight <= 0) return;
 
 		const startHeight = fromHeight ?? interruptedHeight ?? 0;
-		childrenEl.style.overflowY = "clip";
 		const animation = childrenEl.animate(
 			[
 				{ height: `${startHeight}px`, minHeight: `${startHeight}px` },
@@ -54,7 +53,6 @@ export class BranchAnimator {
 		);
 		this.track(id, animation, childrenEl, "expand", () => {
 			animation.cancel();
-			childrenEl.style.overflowY = "";
 		});
 	}
 
@@ -69,7 +67,6 @@ export class BranchAnimator {
 			return;
 		}
 
-		childrenEl.style.overflowY = "clip";
 		const animation = childrenEl.animate(
 			[
 				{ height: `${startHeight}px`, minHeight: `${startHeight}px` },
@@ -92,14 +89,18 @@ export class BranchAnimator {
 		onFinished: () => void,
 	): void {
 		this.active.set(id, { animation, element, mode });
+		element.addClass("is-animating");
 		void animation.finished.then(
 			() => {
 				if (this.active.get(id)?.animation !== animation) return;
 				this.active.delete(id);
+				element.removeClass("is-animating");
 				onFinished();
 			},
 			() => {
-				if (this.active.get(id)?.animation === animation) this.active.delete(id);
+				if (this.active.get(id)?.animation !== animation) return;
+				this.active.delete(id);
+				element.removeClass("is-animating");
 			},
 		);
 	}

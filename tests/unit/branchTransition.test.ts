@@ -10,7 +10,6 @@ interface MockChildrenEl {
 	scrollHeight: number;
 	classes: Set<string>;
 	attrs: Record<string, string>;
-	style: { overflowY: string };
 	removed: boolean;
 	height: number;
 	animateCalls: Array<{ keyframes: Keyframe[]; options: KeyframeAnimationOptions }>;
@@ -33,7 +32,6 @@ function createMockChildren(scrollHeight = 120): MockChildrenEl {
 		scrollHeight,
 		classes: new Set(),
 		attrs: {},
-		style: { overflowY: "" },
 		removed: false,
 		height: scrollHeight,
 		animateCalls: [],
@@ -66,13 +64,13 @@ afterEach(() => {
 });
 
 describe("BranchAnimator", () => {
-	it("展开分支时以 0 -> scrollHeight 播放原生曲线并在完成后释放 overflowY", async () => {
+	it("展开分支时以 0 -> scrollHeight 播放原生曲线并在完成后解除裁切", async () => {
 		const animator = new BranchAnimator();
 		const el = createMockChildren(160);
 
 		animator.expand("jvm", el as unknown as HTMLElement);
 
-		expect(el.style.overflowY).toBe("clip");
+		expect(el.classes.has("is-animating")).toBe(true);
 		expect(el.animateCalls).toHaveLength(1);
 		expect(el.animateCalls[0].keyframes).toEqual([
 			{ height: "0px", minHeight: "0px" },
@@ -88,7 +86,7 @@ describe("BranchAnimator", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(el.lastAnimation!.cancel).toHaveBeenCalledTimes(1);
-		expect(el.style.overflowY).toBe("");
+		expect(el.classes.has("is-animating")).toBe(false);
 	});
 
 	it("折叠分支时标记 is-collapsing 并在动画完成后移除节点", async () => {
@@ -99,6 +97,7 @@ describe("BranchAnimator", () => {
 		animator.collapse("jvm", el as unknown as HTMLElement, onDone);
 
 		expect(el.classes.has("is-collapsing")).toBe(true);
+		expect(el.classes.has("is-animating")).toBe(true);
 		expect(el.attrs["aria-hidden"]).toBe("true");
 		expect(el.removed).toBe(false);
 		expect(el.animateCalls[0].keyframes).toEqual([
@@ -115,6 +114,7 @@ describe("BranchAnimator", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(el.removed).toBe(true);
+		expect(el.classes.has("is-animating")).toBe(false);
 		expect(onDone).toHaveBeenCalledTimes(1);
 	});
 
@@ -128,6 +128,7 @@ describe("BranchAnimator", () => {
 
 		const fromHeight = animator.cancel("jvm") ?? 0;
 		expect(fromHeight).toBe(72);
+		expect(el.classes.has("is-animating")).toBe(false);
 		animator.expand("jvm", el as unknown as HTMLElement, fromHeight);
 
 		expect(el.classes.has("is-collapsing")).toBe(false);
@@ -139,6 +140,23 @@ describe("BranchAnimator", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(el.removed).toBe(false);
+		expect(el.classes.has("is-animating")).toBe(true);
+
+		el.lastAnimation!.resolve();
+		await Promise.resolve();
+		expect(el.classes.has("is-animating")).toBe(false);
+	});
+
+	it("动画被外部取消后解除裁切", async () => {
+		const animator = new BranchAnimator();
+		const el = createMockChildren();
+
+		animator.expand("jvm", el as unknown as HTMLElement);
+		el.lastAnimation!.reject();
+		await Promise.resolve();
+
+		expect(el.classes.has("is-animating")).toBe(false);
+		expect(animator.cancel("jvm")).toBeNull();
 	});
 
 	it("prefers-reduced-motion 开启时跳过动画并立即完成收起", () => {
@@ -148,6 +166,7 @@ describe("BranchAnimator", () => {
 
 		animator.expand("jvm", el as unknown as HTMLElement);
 		expect(el.animateCalls).toHaveLength(0);
+		expect(el.classes.has("is-animating")).toBe(false);
 
 		animator.collapse("jvm", el as unknown as HTMLElement);
 		expect(el.animateCalls).toHaveLength(0);
