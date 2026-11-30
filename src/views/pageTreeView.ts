@@ -236,7 +236,9 @@ export class PageTreeView extends ItemView {
 			if (epoch !== this.service.metadataEpoch) return;
 			if (this.metadataCache.has(node.id)) continue;
 			this.metadataCache.set(node.id, metadata);
-			if ((metadata.icon || metadata.description) && !this.refreshRow(node)) {
+			// 已折叠的子行只需缓存元数据。搜索中的可见行没有 branchItems，仍需重绘。
+			if ((metadata.icon || metadata.description) && !this.refreshRow(node) &&
+				this.rows.some((row) => row.id === node.id)) {
 				needsFullRender = true;
 			}
 		}
@@ -421,7 +423,7 @@ export class PageTreeView extends ItemView {
 			if (result.focusId) {
 				this.focusId = result.focusId;
 				if (result.expanded !== null) {
-					const targetNode = this.service.index.current.nodes.get(result.focusId as PageId)
+					const targetNode = this.service.index.current.nodes.get(result.focusId)
 						?? this.rows.find((row) => row.id === result.focusId);
 					if (targetNode) this.setBranchExpanded(targetNode, result.expanded);
 					else {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	BranchAnimator,
 	TREE_ANIM_DURATION_MS,
@@ -12,6 +12,7 @@ interface MockChildrenEl {
 	attrs: Record<string, string>;
 	removed: boolean;
 	height: number;
+	ownerDocument: { defaultView: { matchMedia: ReturnType<typeof vi.fn> } };
 	animateCalls: Array<{ keyframes: Keyframe[]; options: KeyframeAnimationOptions }>;
 	lastAnimation: {
 		cancel: ReturnType<typeof vi.fn>;
@@ -27,13 +28,14 @@ interface MockChildrenEl {
 	animate(keyframes: Keyframe[], options: KeyframeAnimationOptions): Animation;
 }
 
-function createMockChildren(scrollHeight = 120): MockChildrenEl {
+function createMockChildren(scrollHeight = 120, reducedMotion = false): MockChildrenEl {
 	const el: MockChildrenEl = {
 		scrollHeight,
 		classes: new Set(),
 		attrs: {},
 		removed: false,
 		height: scrollHeight,
+		ownerDocument: { defaultView: { matchMedia: vi.fn(() => ({ matches: reducedMotion })) } },
 		animateCalls: [],
 		lastAnimation: null,
 		addClass: (cls) => { el.classes.add(cls); },
@@ -58,10 +60,6 @@ function createMockChildren(scrollHeight = 120): MockChildrenEl {
 	};
 	return el;
 }
-
-afterEach(() => {
-	vi.unstubAllGlobals();
-});
 
 describe("BranchAnimator", () => {
 	it("展开分支时以 0 -> scrollHeight 播放原生曲线并在完成后解除裁切", async () => {
@@ -160,9 +158,8 @@ describe("BranchAnimator", () => {
 	});
 
 	it("prefers-reduced-motion 开启时跳过动画并立即完成收起", () => {
-		vi.stubGlobal("matchMedia", () => ({ matches: true }));
 		const animator = new BranchAnimator();
-		const el = createMockChildren(100);
+		const el = createMockChildren(100, true);
 
 		animator.expand("jvm", el as unknown as HTMLElement);
 		expect(el.animateCalls).toHaveLength(0);
@@ -171,5 +168,6 @@ describe("BranchAnimator", () => {
 		animator.collapse("jvm", el as unknown as HTMLElement);
 		expect(el.animateCalls).toHaveLength(0);
 		expect(el.removed).toBe(true);
+		expect(el.ownerDocument.defaultView.matchMedia).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
 	});
 });

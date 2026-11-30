@@ -41,7 +41,7 @@ export class BranchAnimator {
 		childrenEl.removeClass("is-collapsing");
 		childrenEl.removeAttribute("aria-hidden");
 		const targetHeight = childrenEl.scrollHeight;
-		if (prefersReducedMotion() || typeof childrenEl.animate !== "function" || targetHeight <= 0) return;
+		if (prefersReducedMotion(childrenEl) || typeof childrenEl.animate !== "function" || targetHeight <= 0) return;
 
 		const startHeight = fromHeight ?? interruptedHeight ?? 0;
 		const animation = childrenEl.animate(
@@ -61,7 +61,7 @@ export class BranchAnimator {
 		childrenEl.addClass("is-collapsing");
 		childrenEl.setAttribute("aria-hidden", "true");
 		const startHeight = interruptedHeight ?? readVisualHeight(childrenEl) ?? childrenEl.scrollHeight;
-		if (prefersReducedMotion() || typeof childrenEl.animate !== "function" || startHeight <= 0) {
+		if (prefersReducedMotion(childrenEl) || typeof childrenEl.animate !== "function" || startHeight <= 0) {
 			childrenEl.remove();
 			onDone?.();
 			return;
@@ -111,7 +111,6 @@ function readVisualHeight(element: HTMLElement): number | null {
 	return typeof height === "number" && height > 0 ? height : null;
 }
 
-function prefersReducedMotion(): boolean {
-	return typeof globalThis.matchMedia === "function"
-		&& globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function prefersReducedMotion(element: HTMLElement): boolean {
+	return element.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false;
 }

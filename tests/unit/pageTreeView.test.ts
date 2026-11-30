@@ -218,7 +218,7 @@ it("展开折叠原位切换父行箭头且不重建父行 DOM，metadata 刷新
 		classes: Set<string>;
 		attrs: Record<string, string>;
 		style: { overflowY: string; setProperty(name: string, value: string): void };
-		ownerDocument: { activeElement: null };
+		ownerDocument: { activeElement: null; defaultView: null };
 		scrollHeight: number;
 		text: string;
 		animateCalls: number;
@@ -255,7 +255,7 @@ it("展开折叠原位切换父行箭头且不重建父行 DOM，metadata 刷新
 			classes: new Set((opts?.cls ?? "").split(/\s+/).filter(Boolean)),
 			attrs: { ...(opts?.attr ?? {}) },
 			style: { overflowY: "", setProperty: () => {} },
-			ownerDocument: { activeElement: null },
+			ownerDocument: { activeElement: null, defaultView: null },
 			scrollHeight: 80,
 			text: opts?.text ?? "",
 			animateCalls: 0,
@@ -397,6 +397,19 @@ it("展开折叠原位切换父行箭头且不重建父行 DOM，metadata 刷新
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(parentItem.children).not.toContain(childrenEl);
+
+		// 子页元数据返回时分支已开始折叠，更新缓存不应触发全树重绘。
+		view["metadataCache"].delete(fullNote.id);
+		view["setBranchExpanded"](fullParent, true);
+		const collapsingChildren = parentItem.children[1];
+		view["setBranchExpanded"](fullParent, false);
+		resolveNoteMeta({ icon: "🔥" });
+		await vi.waitFor(() => expect(view["metadataCache"].get(fullNote.id)).toEqual({ icon: "🔥" }));
+		expect(listEl.children[0]).toBe(parentItem);
+		expect(collapsingChildren.hasClass("is-animating")).toBe(true);
+		collapsingChildren.finishLast?.();
+		await Promise.resolve();
+		expect(parentItem.children).not.toContain(collapsingChildren);
 	} finally {
 		vi.unstubAllGlobals();
 	}
