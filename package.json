@@ -10,6 +10,8 @@
     "test:watch": "vitest",
     "test:e2e": "node tests/e2e/run.mjs",
     "test:e2e:strict": "node tests/e2e/run.mjs --strict",
+    "test:e2e:community": "node tests/e2e/community.mjs",
+    "release:check": "node scripts/release-check.mjs",
     "perf": "vitest run tests/perf",
     "deploy": "node scripts/deploy.mjs",
     "bump": "node scripts/bump-version.mjs",

@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
-import net from "node:net";
 import path from "node:path";
 
 import { connect, sleep } from "./cdp.mjs";
@@ -23,21 +23,6 @@ export function locateObsidian() {
   ].filter(Boolean);
 
   return candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
-}
-
-export function findFreePort(start = 9223, attempts = 50) {
-  return new Promise((resolve, reject) => {
-    const tryPort = (port, remaining) => {
-      const server = net.createServer();
-      server.once("error", () => {
-        if (remaining <= 0) reject(new Error(`从 ${start} 起找不到空闲端口`));
-        else tryPort(port + 1, remaining - 1);
-      });
-      server.once("listening", () => server.close(() => resolve(port)));
-      server.listen(port, "127.0.0.1");
-    };
-    tryPort(start, attempts);
-  });
 }
 
 export function prepareVault(workDir, sandboxDir, repoDir) {
@@ -87,19 +72,38 @@ export function prepareProfile(workDir, vaultDir, templateDir) {
   return { profile, templateUsed };
 }
 
-export function launch(exe, port, profile) {
+async function launch(exe, profile) {
   const child = spawn(
     exe,
-    [`--remote-debugging-port=${port}`, `--user-data-dir=${profile.split(path.sep).join("/")}`],
+    ["--remote-debugging-port=0", `--user-data-dir=${profile.split(path.sep).join("/")}`],
     { detached: true, stdio: "ignore" },
   );
+  await once(child, "spawn");
   child.unref();
   return child.pid ?? null;
 }
 
-export function killTree(pid) {
-  if (!pid || process.platform !== "win32") return;
-  spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+function profileProcesses(profile) {
+  // CDP 启动失败时启动器可能已退出，按本次独立 profile 精确识别剩余进程。
+  const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", String.raw`
+    $expected = $env:SP_TEST_PROFILE
+    Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%--user-data-dir=%'" |
+      Where-Object {
+        $_.CommandLine -match '(?:^|\s|")--user-data-dir=(?:"([^"]+)"|([^"]+?))(?:"|\s--|$)' -and
+        ($Matches[1] -or $Matches[2]) -and
+        (($Matches[1] + $Matches[2]).Replace('\', '/') -eq $expected)
+      } |
+      Select-Object -ExpandProperty ProcessId
+  `], {
+    encoding: "utf8",
+    env: { ...process.env, SP_TEST_PROFILE: profile.split(path.sep).join("/") },
+    timeout: 6000,
+    windowsHide: true,
+  });
+  if (result.status !== 0 || result.stderr?.trim()) {
+    throw new Error(`无法检查隔离实例（${profile}）：${result.error?.message ?? result.stderr}`);
+  }
+  return result.stdout.trim().split(/\s+/).filter(Boolean).map(Number);
 }
 
 export async function ensurePlugin(page, log = () => {}) {
@@ -218,20 +222,17 @@ export async function quit(page) {
     .catch(() => {});
 }
 
-export async function waitPortClosed(port, timeout = 12000) {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    try {
-      await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(300) });
-    } catch {
-      return true;
-    }
-    await sleep(100);
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (error.code === "ESRCH") return false;
+    throw error;
   }
-  return false;
 }
 
-export async function createSession({ exe, profile, vault, log = () => {} }) {
+export async function createSession({ exe, profile, log = () => {}, initialize }) {
   let page = null;
   let pid = null;
   let mainPid = null;
@@ -248,37 +249,72 @@ export async function createSession({ exe, profile, vault, log = () => {} }) {
       return port;
     },
     async start() {
-      // 每次启动换一个端口：退出与重新监听之间有竞态，沿用同一端口可能连到半死的旧目标。
-      port = await findFreePort();
-      pid = launch(exe, port, profile);
-      page = await connect(port);
-      await waitFor(() => page.ev(`!!window.app?.plugins`), {
-        timeout: 30000,
-        label: "Obsidian 应用就绪",
-      });
-      // 启动器可能很快退出，真正的主进程 pid 从渲染进程里取，清理时才杀得掉。
-      mainPid = await page
-        .ev(`require('electron').remote?.process?.pid ?? null`)
-        .catch(() => null);
-      await ensurePlugin(page, log);
-      await openTree(page);
-      await minimize(page);
+      try {
+        const portFile = path.join(profile, "DevToolsActivePort");
+        fs.rmSync(portFile, { force: true });
+        pid = await launch(exe, profile);
+        port = await waitFor(() => {
+          const port = Number(fs.readFileSync(portFile, "utf8").split(/\r?\n/, 1)[0]);
+          return port > 0 && port <= 65535 ? port : null;
+        }, { timeout: 15000, label: "隔离 profile 的 CDP 端口" });
+        const candidate = await connect(port);
+        try {
+          const owner = await waitFor(() => candidate.ev(`(() => {
+            const remote = require('electron').remote;
+            return remote ? { profile: remote.app.getPath('userData'), pid: remote.process.pid } : null;
+          })()`), { label: "CDP 实例归属" });
+          if (path.resolve(owner.profile).toLowerCase() !== path.resolve(profile).toLowerCase()) {
+            throw new Error(`CDP 实例 profile 不匹配：${owner.profile}`);
+          }
+          mainPid = owner.pid;
+          page = candidate;
+        } catch (error) {
+          candidate.close();
+          throw error;
+        }
+        await waitFor(() => page.ev(`!!window.app?.plugins`), {
+          timeout: 30000,
+          label: "Obsidian 应用就绪",
+        });
+        if (initialize) {
+          await initialize(page);
+        } else {
+          await ensurePlugin(page, log);
+          await openTree(page);
+          await minimize(page);
+        }
+      } catch (error) {
+        try {
+          await session.stop();
+        } catch (cleanupError) {
+          throw new AggregateError([error, cleanupError], "隔离实例启动与清理均失败");
+        }
+        throw error;
+      }
       log(`实例就绪（pid ${pid}，端口 ${port}）`);
     },
     async stop() {
-      const closing = port;
       if (page) {
         await quit(page);
         page.close();
         page = null;
       }
-      const closed = closing ? await waitPortClosed(closing, 4000) : true;
-      if (!closed) {
-        killTree(mainPid);
-        if (!(await waitPortClosed(closing, 2000))) killTree(pid);
+      if (pid) {
+        const closed = mainPid && await waitFor(() => !isRunning(mainPid), {
+          timeout: 4000,
+          label: "隔离 Obsidian 主进程退出",
+        }).catch(() => false);
+        if (!closed) {
+          const remaining = profileProcesses(profile);
+          for (const pid of remaining) {
+            spawnSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", timeout: 5000, windowsHide: true });
+          }
+          if (profileProcesses(profile).length) throw new Error(`隔离实例仍在运行：${profile}`);
+        }
       }
       pid = null;
       mainPid = null;
+      port = null;
     },
     async restart() {
       await session.stop();
@@ -295,7 +331,9 @@ export async function createSession({ exe, profile, vault, log = () => {} }) {
 export function cleanupWorkDir(dir) {
   try {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 400 });
-  } catch {
-    // 系统缓存着 profile 里的 asar（EBUSY）时删不干净，留着不影响下次运行。
+  } catch (error) {
+    // Windows 有时仍缓存 profile 里的 asar，记录残留位置供后续清理。
+    if (error.code !== "EBUSY") throw error;
+    console.warn(`临时目录仍被占用：${dir}（${error.message}）`);
   }
 }

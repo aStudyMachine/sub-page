@@ -52,7 +52,7 @@
 
 **现象**：`icon: "📁"` 在文件里写了，侧栏一直显示兜底的 📘。
 **根因**：`PageTreeView.metadataCache` 声明了但从没被填充，渲染时 `?? node.metadata` 永远落到空的 `EMPTY_METADATA`。
-**对策**：`render()` 与分支展开末尾调 `ensureMetadata(rows)` 补读；读到自定义值时优先原位替换单个 `.sp-row`（避免打断展开动画），仅在无法局部定位时才整树 `render()`，无自定义值则不重画。
+**对策**：`render()` 与分支展开末尾调 `ensureMetadata(rows)` 补读。树中的可见行优先原位更新；平铺搜索中仍可见的命中项需要重绘。已折叠的子行只更新缓存，整树重绘会取消正在进行的折叠动画。用延迟返回的元数据复现「展开 → 折叠 → 读取完成」，断言动画仍能走完。见 [侧栏视图测试](../tests/unit/pageTreeView.test.ts)。
 
 ### 2.8 移动端长按不该有第二套菜单
 
@@ -124,7 +124,7 @@ Obsidian 1.15.1 的 FileManager.trashFile() 在系统回收失败时返回 false
 
 ### 2.21 门户自动化先确认浏览器登录态
 
-首发时 Orca 内置浏览器使用独立配置，打开了未登录页。浏览器扩展的本地监听又遇到 Windows `os error 10013`。切换到已有登录态的原生 Chrome 后可继续，独立窗口可避免打断用户当前标签页。在本次会话里，通过可访问的重载按钮刷新成功。门户显示已排队后继续按版本查看正式报告。见 [社区发布手册](obsidian-community-release.md#门户评审)。
+首发时 Orca 内置浏览器使用独立配置，打开了未登录页。浏览器扩展的本地监听又遇到 Windows `os error 10013`。切换到已有登录态的 Chrome 后可继续。使用 bsk 协作模式操作门户时，导航使用当前观察的 `observation_id`，元素操作取同次观察的 `ref` 和 `context`。遇到观察过期，先重新同步并读清当前页面，避免重复提交评审。评审排队后的定位方法见 [门户评审](obsidian-community-release.md#门户评审)。
 
 ### 2.22 正式构建要在公开发布前核对 dry run
 
@@ -173,6 +173,8 @@ spec:198「布局就绪后扫描」与 main.ts 在 onload 首扫的偏差仍在�
 **对策**：按[门户评审门禁](obsidian-community-release.md#门户评审)操作。候选分支零 Error 后才能合入 `main`，正式评审时确认 Build verification。0.1.3 的候选预审报告只包含源代码和依赖扫描。
 
 **沉淀经验**：时间紧时可省的只有手动 UI 清单里与改动无关的条目；预审、构建证明核验、校验和比对不在可省范围。这条已写进 `AGENTS.md` 硬约束与发布 Skill。
+
+0.1.4 的动画最初直接修改 `.style.overflowY`，单测和打包都会通过，发版守卫仍会报错。用 CSS 类管理裁切后，从候选开始就运行 `npm run release:check`；门户对候选 SHA 的评审仍走独立门禁。见 [发布检查脚本](../scripts/release-check.mjs)。
 
 ### 2.27 CDP 的 mouseMoved 会让每次点击卡 5 秒
 

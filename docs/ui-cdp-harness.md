@@ -40,7 +40,7 @@
 要点：
 
 - **必须预置 `obsidian.json`**。只把库路径作为位置参数传进去，Obsidian 会停在 `starter.html` 欢迎页，不会打开库。
-- 端口从 9223 起挑一个空闲的即可；同一 `--user-data-dir` 的第二个实例会被单实例锁挡掉，所以并行跑多个用例必须各用各的 profile。
+- 上面的固定端口用于单次手动探测。自动化以 `--remote-debugging-port=0` 启动，从各自 profile 的 `DevToolsActivePort` 读取系统分配的端口；同一 profile 的第二个实例仍会被单实例锁挡掉。
 - 连上后先等 `typeof require('electron').remote?.getCurrentWindow === 'function' && window.app?.plugins` 为真，约 370–530 ms。之后 `.sp-row` 出现约在 740 ms（profile 已初始化过）。
 - `/json/list` 里不只有应用页面：过滤条件是 `type === 'page' && url.includes('index.html')`。刚启动时会先出现 `starter.html`，还有几个 `url` 为空的内部目标，别拿 `list[0]`。
 - **首启信任弹窗**：新库第一次打开会弹「你是否信任这个仓库的作者？」（`.modal.mod-trust-folder`），按钮「信任仓库作者并启用插件」。不点它插件不加载、`app.plugins.plugins` 为空，而且这个 modal 的 `.modal-bg` 会拦掉所有指针事件（`document.elementFromPoint()` 返回 `modal-bg`）——此时任何 CDP 点击都打不到下面的行和按钮。**这个弹窗在的时候最小化不彻底**：`isMinimized()` 为 true 但 `isFocused()` 仍是 true（`document.hasFocus()` 为 false），要等它关掉再最小化才干净。所以启动顺序是「先处理信任弹窗，再最小化」。
@@ -221,13 +221,15 @@ npm run test:e2e:strict   # 不可用时以 1 退出；发版前用这个
 - **每个用例一份临时库 + 独立实例**，跑完 `app.quit()` 并删除目录。库从 `test-vault/sandbox` 复制，复制后把根目录的 `main.js` / `styles.css` / `manifest.json` 覆盖进插件目录，确保测的是当前构建而不是 sandbox 里可能过期的产物。
 - **默认每次新建 profile**，靠点一次信任弹窗放行（约 0.3 s）。实测复用预置信任的 profile 时，Obsidian 会在启动阶段自动加载失败并弹「插件加载失败」，需要再显式 `enablePlugin` 一次；全新 profile 走的是首启路径，更干净。
 - 信任弹窗的出现时机随库加载速度变化，代码里轮询到它再点，并且间隔 400 ms 重试（淡入动画期间点中心可能落空）。
-- **清理按主进程 pid**：`spawn` 返回的启动器 pid 可能立刻退出，真正的主进程从 `require('electron').remote.process.pid` 取。端口 4 s 内没关才 `taskkill /T /F`，避免误杀。
+- **先核对 profile 再操作**：从 Electron 读取 `userData` 和主进程 PID，匹配本次 profile 后才初始化或请求退出。启动器 PID 可能先退出。启动失败或请求退出后主进程仍在运行时，只终止命令行明确指向本次 profile 的进程，并复查是否还有残留。
 - 最小化判据是 `isMinimized() && !isVisible() && !document.hasFocus()`。Windows 上最小化后 `isFocused()` 仍可能为 `true`，不能拿它当失败条件。
 
 ### 已知限制与踩坑
 
 - **`Input.dispatchMouseEvent` 的 `mouseMoved` 会卡 5 s**（最小化和屏幕外都一样，像是等一个永远不来的 ack）。点击只发 `mousePressed` + `mouseReleased` 即可。跨目录拖放用例通过合成事件验证落盘与顺序，鼠标命中与拖动中的视觉反馈仍需人工检查。
 - **分支动画期间子行已挂载，但可能仍被裁切**。展开后要点子行时，等 `elementFromPoint()` 命中行中心再发 CDP 点击，见 [打开并高亮用例](../tests/e2e/cases/02-open-highlight.e2e.mjs)。
+- **最小化可能让 Web Animations 停帧**。验收动画时，在独立实例用 `win.webContents.setBackgroundThrottling(false)`、`win.setOpacity(0)` 及 `win.showInactive()`，等待动画实际完成；普通树用例继续使用最小化窗口。
+- **嵌套展开要同时看动画和结束态**。0.1.4 的父分支使用展开开始时测得的高度。如果在这 100 ms 内切换子分支，子行可能短暂被裁切，动画结束后布局恢复。改动动画时复验切换过程和最终展开状态。
 - **Obsidian 的活动文件可能先于侧栏高亮更新**。搜索打开笔记后，等待 `.is-current` 确认侧栏已处理 `file-open`，再清空搜索并验证祖先展开状态，见 [搜索用例](../tests/e2e/cases/04-search.e2e.mjs)。
 - **截图没有进用例**。恢复窗口挪到屏幕外那一步无法证明用户没看到一帧，视觉项继续人工（见 §6）。需要证据时按 §2 的「后台化」手动跑一次。
 - 仍未覆盖：7–8、12–15、20–21。机制都在 §5 标了「可自动化」，属于第二批。
@@ -240,15 +242,15 @@ npm run test:e2e:strict   # 不可用时以 1 退出；发版前用这个
 3. 慢或超时加 `SP_E2E_TRACE=1`，看是哪个 CDP 调用/等待卡住。
 4. 确认没有遗留实例：`Get-CimInstance Win32_Process -Filter "name='Obsidian.exe'"` 里命令行含 `sp-e2e-` 的都该是 0 条。
 
-## 9. 复现方式
+## 9. 社区目录验收
 
-Phase A 的探测脚本留在 `tmp/cdp-probe/`（`tmp/` 已被 git 忽略），可直接复跑：
+正式版上架后，用 Windows 上的 Obsidian 和可访问社区目录及 GitHub Release 的网络执行。
 
-- `launch.mjs` — 按 §2 启动并等页面目标；
-- `cdp.mjs` — 极简 CDP 客户端（`/json/list` + `Runtime.evaluate`）；
-- `scenarios.mjs` — 串跑 7 个读场景；
-- `final.mjs` — 完整串跑：信任 → 最小化 → 9 条清单 → 结构检查 → 截图 → 重启并核对 `expandedIds`。
+```sh
+npm run test:e2e:community -- 0.1.4 0.1.3
+```
 
-目录里还有一份 `vault/`（sandbox 的干净副本）和 `userdata/`（已预置好库登记的 profile）。`userdata/obsidian-1.15.1.asar` 因为系统缓存无法删除，属正常现象，不影响复跑。
-
-**日常验收请用 `npm run test:e2e`**，不要直接跑这些探测脚本：它们没有断言、会把每次点击拖慢 5 s（带了 `mouseMoved`），也不保证清理实例。Phase A 脚本只作为调试素材保留。
+- 第一个参数填目标版本。首次发布省略第二个参数。有上版时，第二个参数填上一个已发布的版本，用宿主安装器将其种到独立临时库作为升级基线。
+- 脚本自行创建只含少量笔记的临时库和全新 profile。全新安装走目录的搜索、安装与启用按钮，升级走目录的更新按钮。两条路径都核对磁盘和运行版本并打开页面树；升级前后还核对已保存设置、展开状态和手动顺序。顺序文件按作用域存储各子项文件名，树行 ID 则使用带路径的 ID。
+- 脚本单独运行，`test:e2e:strict` 继续验证本地构建。目录测试失败时会打印阶段、目录内容和已安装版本。镜像滞后或条目暂未出现时按 [客户端目录](obsidian-community-release.md#客户端目录) 排查。
+- Obsidian 可能用独立窗口承载社区目录。搜索和点击事件使用该窗口的 DOM 与事件构造函数，列表项名称需要剥除「已安装 / Installed」后再匹配。宿主更新 UI 时从真实目录检查 DOM，再修改 [验收脚本](../tests/e2e/community.mjs)。

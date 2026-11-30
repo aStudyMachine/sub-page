@@ -24,7 +24,7 @@ async function measure(artifacts) {
     }
     const { profile } = prepareProfile(work, vault, null);
     const started = performance.now();
-    session = await createSession({ exe, vault, profile });
+    session = await createSession({ exe, profile });
     const launchToTreeMs = Math.round(performance.now() - started);
     const probe = await session.page.ev(`(async () => {
       const plugins = app.plugins;
@@ -90,8 +90,11 @@ async function measure(artifacts) {
     })()`);
     console.log(JSON.stringify({ artifacts, launchToTreeMs, ...probe }, null, 2));
   } finally {
-    if (session) await session.stop();
-    cleanupWorkDir(work);
+    try {
+      await session?.stop();
+    } finally {
+      cleanupWorkDir(work);
+    }
   }
 }
 
