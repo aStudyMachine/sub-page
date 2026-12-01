@@ -145,7 +145,7 @@ export class CreatePageModal extends InputModal {
 		private readonly options: CreateModalOptions,
 	) {
 		super(app, plugin);
-		this.modalEl.addClass("sp-create-modal");
+		this.modalEl.addClass("sp-name-modal");
 	}
 
 	get titleText(): string {
@@ -204,6 +204,7 @@ export class RenamePageModal extends InputModal {
 		private readonly node: PageNode,
 	) {
 		super(app, plugin);
+		this.modalEl.addClass("sp-name-modal");
 	}
 
 	get titleText(): string {

@@ -207,7 +207,7 @@ npm run test:e2e:strict   # 不可用时以 1 退出；发版前用这个
 | `03-card-view` 卡片视图 | 5 | `.sp-block-cards`、2 张卡片、描述有无 |
 | `04-search` 搜索命中 | 9 | 高亮、Tab 与方向键聚焦命中行、Enter/F2/Delete 指向同一命中项、Esc 清空、无结果时无可操作行 |
 | `05-create-page` 新建页面 | 10 | 磁盘 `最终测试页.md`、正文 `# 最终测试页`、树里出现 |
-| `06-rename-backlink` 改名反链 | 11 | 目录改名、`笔记规范.md` 里的 `[[项目A改]]` |
+| `06-rename-backlink` 改名反链 | 11 | 重命名输入框填满内容行、目录改名、`笔记规范.md` 里的 `[[项目A改]]` |
 | `07-restart-expanded` 重启展开态 | 27 | 重启前后 DOM 的 `expandedIds` 与 `data.json` 三方一致 |
 | `08-page-root` 页面根空状态 | | 空目录可新建页面，缺失目录显示设置入口 |
 | `09-block-sort` 正文块排序 | 6 | 自然名称、手动顺序、保存笔记后的修改时间顺序 |

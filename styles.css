@@ -365,23 +365,24 @@
 
 /* ---------------------------------------------------------------- 弹窗 */
 
-.sp-create-modal .setting-item.sp-modal-input {
+.sp-name-modal .setting-item.sp-modal-input {
 	padding-block: var(--size-4-1);
 }
 
-.sp-create-modal .sp-modal-input > .setting-item-info {
+.sp-name-modal .sp-modal-input > .setting-item-info {
 	display: none;
 }
 
-.sp-create-modal .sp-modal-input > .setting-item-control {
+.sp-name-modal .sp-modal-input > .setting-item-control {
 	flex: 1;
+	min-width: 0;
 }
 
-.sp-create-modal .sp-modal-input input {
+.sp-name-modal .sp-modal-input input {
 	width: 100%;
 }
 
-.sp-create-modal .sp-modal-error:empty {
+.sp-name-modal .sp-modal-error:empty {
 	display: none;
 }
 

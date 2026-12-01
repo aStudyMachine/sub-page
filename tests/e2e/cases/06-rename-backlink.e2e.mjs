@@ -19,6 +19,15 @@ export async function run(ctx) {
   await context.click("重命名");
 
   await dialog.waitOpen();
+  const inputInsets = await ctx.page.ev(`(() => {
+    const row = document.querySelector('.modal .sp-modal-input');
+    const input = row.querySelector('input');
+    const rowRect = row.getBoundingClientRect();
+    const inputRect = input.getBoundingClientRect();
+    return [inputRect.left - rowRect.left, rowRect.right - inputRect.right];
+  })()`);
+  assert.ok(inputInsets.every((inset) => Math.abs(inset) <= 2), `输入框应填满内容区，左右差值为 ${inputInsets.join(" / ")} px`);
+
   await dialog.fill("项目A改");
   await dialog.buttonMatching("/确定|OK/");
   await dialog.waitClosed();
