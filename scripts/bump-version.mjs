@@ -7,9 +7,10 @@
  * 用法: npm run bump -- 0.0.2
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { isReleaseVersion } from "./release-version.mjs";
 
 const next = process.argv[2];
-if (!next || !/^\d+\.\d+\.\d+$/.test(next)) {
+if (!isReleaseVersion(next)) {
 	console.error("用法: npm run bump -- <x.y.z>");
 	process.exit(1);
 }

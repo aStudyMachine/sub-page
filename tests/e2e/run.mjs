@@ -4,7 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { sleep } from "./lib/cdp.mjs";
 import {
   cleanupWorkDir,
   createSession,
@@ -108,7 +107,6 @@ async function runCase(testCase, env) {
     session = await createSession({
       exe: env.exe,
       profile,
-      vault,
       log,
     });
     page = session.page;
@@ -138,14 +136,15 @@ async function runCase(testCase, env) {
       snapshot,
     };
   } finally {
-    if (session) {
-      await session.stop().catch((error) => log(`停止实例失败：${error.message}`));
-      mark("停止实例");
+    try {
+      if (session) {
+        await session.stop();
+        mark("停止实例");
+      }
+    } finally {
+      cleanupWorkDir(workDir);
+      mark("清理临时目录");
     }
-    // 给 Obsidian 的退出留一点余量，避免 profile 里的 leveldb 仍被占用。
-    await sleep(200);
-    cleanupWorkDir(workDir);
-    mark("清理临时目录");
   }
 }
 

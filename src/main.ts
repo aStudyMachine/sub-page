@@ -3,6 +3,7 @@ import { ObsidianVaultAdapter } from "./adapters/obsidianVaultAdapter";
 import { PageService } from "./core/pageService";
 import { SubPageSettingTab } from "./settings";
 import { DEFAULT_SETTINGS, SubPageSettings, migrateSettings } from "./models/settings";
+import { isPageNode } from "./models/pageNode";
 import { Translator, resolveLanguage } from "./i18n";
 import { PAGE_TREE_VIEW_TYPE, PageTreeView } from "./views/pageTreeView";
 import { remapExpanded } from "./views/treeState";
@@ -268,6 +269,11 @@ export default class SubPagePlugin extends Plugin {
 
 	/** 当前活动笔记对应的页面（没有则为 undefined）。 */
 	currentPage() {
+		const node = this.currentFileNode();
+		return node && isPageNode(node) ? node : undefined;
+	}
+
+	currentFileNode() {
 		const file = this.app.workspace.getActiveFile();
 		if (!(file instanceof TFile)) return undefined;
 		return this.service.nodeForFilePath(file.path);

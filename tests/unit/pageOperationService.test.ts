@@ -66,6 +66,8 @@ interface Harness {
 	refresh(): Promise<void>;
 }
 
+const orderPath = `.obsidian/plugins/sub-page/${ORDER_FILE_NAME}`;
+
 async function harness(
 	vault: FakeVault,
 	pageRoot = "",
@@ -73,7 +75,7 @@ async function harness(
 	renameIds?: (from: string, to: string) => Promise<void>,
 ): Promise<Harness> {
 	const index = new PageIndex();
-	const order = new PageOrderStore(vault, pageRoot, ORDER_FILE_NAME);
+	const order = new PageOrderStore(vault, pageRoot, orderPath);
 	await order.load();
 	const refresh = async () => {
 		index.replace(await scan(vault, pageRoot, { order: order.current, excludedFolders }));
@@ -93,6 +95,59 @@ async function harness(
 }
 
 const id = (value: string) => value as PageId;
+
+describe("外部文件导入", () => {
+	const file = (name: string, ...bytes: number[]) => ({
+		name,
+		arrayBuffer: async () => new Uint8Array(bytes).buffer,
+	});
+	const unreadable = { name: "读不了.zip", arrayBuffer: async () => { throw new Error("读取失败"); } };
+
+	it("导入到当前页面根，跳过大小写重名，保留原件与字节", async () => {
+		const h = await harness(new FakeVault({
+			"Pages/报告.PDF": "原件",
+			"Pages/报告 2.pdf/笔记.md": "",
+			"Pages/项目/笔记.md": "",
+		}), "Pages");
+		const result = await h.ops.importFiles(null, [
+			file("报告.pdf", 0, 255),
+			file("报告.pdf", 1, 254),
+			file("项目.md", 65),
+		]);
+		expect(result).toMatchObject({ ok: true, value: { parentId: null, imported: 3, failures: [] } });
+		expect(h.vault.content("Pages/报告.PDF")).toBe("原件");
+		expect(h.vault.bytes("Pages/报告 3.pdf")).toEqual(new Uint8Array([0, 255]));
+		expect(h.vault.bytes("Pages/报告 4.pdf")).toEqual(new Uint8Array([1, 254]));
+		expect(h.index.getNode(id("项目.md"))?.kind).toBe("leaf");
+		expect(h.index.getNode(id("项目"))?.kind).toBe("group");
+	});
+
+	it("导入与分组目录同名的笔记时保留分组，将文件添加为子页面", async () => {
+		const h = await harness(new FakeVault({ "项目/笔记.md": "" }));
+		expect(await h.ops.importFiles(id("项目"), [file("项目.md", 65)])).toMatchObject({ ok: true });
+		expect(h.index.getNode(id("项目"))?.kind).toBe("group");
+		expect(h.index.getNode(id("项目/项目 2.md"))?.kind).toBe("leaf");
+	});
+
+	it("叶子配对后保留排序与成功文件，并报告单个文件失败", async () => {
+		const h = await harness(new FakeVault({ "原笔记.md": "原笔记", "另一篇.md": "" }));
+		await h.ops.reorderScope(null, ["原笔记.md", "另一篇.md"]);
+		const result = await h.ops.importFiles(id("原笔记.md"), [unreadable, file("原笔记.md", 65), file("图片.png", 0)]);
+		expect(result).toMatchObject({ ok: true, value: { parentId: "原笔记", imported: 2, failures: ["读不了.zip: 读取失败"] } });
+		expect(h.order.getKeys("")).toEqual(["原笔记", "另一篇.md"]);
+		expect(h.vault.content("原笔记/原笔记.md")).toBe("原笔记");
+		expect(h.index.getNode(id("原笔记/原笔记 2.md"))?.kind).toBe("leaf");
+		expect(h.index.getNode(id("原笔记/图片.png"))?.kind).toBe("attachment");
+	});
+
+	it("所有文件失败时撤销叶子的自动配对", async () => {
+		const h = await harness(new FakeVault({ "原笔记.md": "原笔记" }));
+		expect(await h.ops.importFiles(id("原笔记.md"), [unreadable])).toMatchObject({ ok: false, reason: "io-error" });
+		expect(h.vault.content("原笔记.md")).toBe("原笔记");
+		expect(await h.vault.exists("原笔记")).toBe(false);
+		expect(h.index.getNode(id("原笔记.md"))?.kind).toBe("leaf");
+	});
+});
 
 describe("写入后的状态一致性", () => {
 	it("删除同名根页面时保留其他作用域的排序", async () => {
@@ -722,26 +777,26 @@ describe("移动", () => {
 it("移动已完成时保留损坏的顺序文件，并返回顺序未保存的提示", async () => {
 	const h = await harness(sampleVault());
 	await h.order.setKeys("", ["首页.md", "项目A"]);
-	await h.vault.writeText(ORDER_FILE_NAME, "{broken");
+	await h.vault.writeText(orderPath, "{broken");
 
 	const result = await h.ops.movePage(id("首页.md"), id("项目A"));
 
 	expect(result).toMatchObject({ ok: true, value: "项目A/首页.md", warning: expect.stringContaining("顺序") });
 	expect(await h.vault.exists("项目A/首页.md")).toBe(true);
-	expect(await h.vault.readText(ORDER_FILE_NAME)).toBe("{broken");
+	expect(await h.vault.readText(orderPath)).toBe("{broken");
 });
 
 it("回收失败时保留笔记和现有手动顺序", async () => {
 	const h = await harness(sampleVault());
 	await h.order.setKeys("", ["首页.md", "项目A"]);
-	const before = await h.vault.readText(ORDER_FILE_NAME);
+	const before = await h.vault.readText(orderPath);
 	h.vault.trash = async () => { throw new Error("系统回收失败"); };
 
 	const result = await h.ops.deletePage(id("首页.md"), { withChildren: true });
 
 	expect(result).toMatchObject({ ok: false, reason: "io-error" });
 	expect(await h.vault.exists("首页.md")).toBe(true);
-	expect(await h.vault.readText(ORDER_FILE_NAME)).toBe(before);
+	expect(await h.vault.readText(orderPath)).toBe(before);
 });
 
 describe("删除", () => {

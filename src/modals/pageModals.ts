@@ -1,7 +1,8 @@
 import { App, Modal, Notice, Setting, TextComponent } from "obsidian";
 import { PageId } from "../models/pageId";
-import { PageNode } from "../models/pageNode";
-import { checkName } from "../utils/nameValidator";
+import { isFolderNode, PageNode } from "../models/pageNode";
+import { checkName, isImportableFileName } from "../utils/nameValidator";
+import { fileExtension } from "../utils/pathUtils";
 import type { DeleteOptions, PageOperationService } from "../core/pageOperationService";
 import type SubPagePlugin from "../main";
 
@@ -91,12 +92,12 @@ abstract class InputModal extends Modal {
 }
 
 /** 名称类弹窗的共用校验：合法名字 + 同级重名。 */
-function nameProblem(plugin: SubPagePlugin, existing: PageNode[], value: string, ignoreId?: PageId): string | null {
+function nameProblem(plugin: SubPagePlugin, existing: PageNode[], value: string, isFolder = false): string | null {
 	const trimmed = value.trim();
 	const check = checkName(trimmed);
 	if (!check.ok) return localizedNameProblem(plugin, check.problem, check.detail);
 	const lowered = trimmed.toLowerCase();
-	const clash = existing.find((node) => node.id !== ignoreId && node.title.toLowerCase() === lowered);
+	const clash = existing.some((node) => (isFolder || node.kind !== "attachment") && node.title.toLowerCase() === lowered);
 	if (clash) return plugin.t("error.nameConflict");
 	return null;
 }
@@ -145,7 +146,7 @@ export class CreatePageModal extends InputModal {
 		private readonly options: CreateModalOptions,
 	) {
 		super(app, plugin);
-		this.modalEl.addClass("sp-create-modal");
+		this.modalEl.addClass("sp-name-modal");
 	}
 
 	get titleText(): string {
@@ -204,10 +205,11 @@ export class RenamePageModal extends InputModal {
 		private readonly node: PageNode,
 	) {
 		super(app, plugin);
+		this.modalEl.addClass("sp-name-modal");
 	}
 
 	get titleText(): string {
-		return this.plugin.t("modal.rename.title");
+		return this.plugin.t(this.node.kind === "attachment" ? "modal.rename.attachmentTitle" : "modal.rename.title");
 	}
 	get placeholderText(): string {
 		return this.plugin.t("modal.create.placeholder");
@@ -217,11 +219,17 @@ export class RenamePageModal extends InputModal {
 	}
 
 	validate(value: string): string | null {
+		if (this.node.kind === "attachment") {
+			if (value === this.initialValue) return null;
+			return isImportableFileName(value) && fileExtension(value) === fileExtension(this.initialValue)
+				? null
+				: this.plugin.t("error.attachmentName");
+		}
 		if (value.trim() === this.node.title) return null;
 		const siblings = this.plugin.service
 			.getChildren(this.node.parentId)
 			.filter((sibling) => sibling.id !== this.node.id);
-		return nameProblem(this.plugin, siblings, value);
+		return nameProblem(this.plugin, siblings, value, isFolderNode(this.node));
 	}
 
 	async submit(value: string): Promise<void> {
@@ -262,18 +270,18 @@ export class MovePageModal extends InputModal {
 	}
 
 	/** 输入的是「目标页面的标题路径」，如 `Java/jvm`；空串表示根。 */
-	private resolveTarget(value: string): PageId | null | string {
+	private resolveTarget(value: string): PageNode | null | string {
 		const trimmed = value.trim();
 		if (trimmed === "") return null;
 		const match = this.plugin.service.nodes.find(
-			(node) => node.kind !== "leaf" && node.id.toLowerCase() === trimmed.toLowerCase(),
+			(node) => isFolderNode(node) && node.id.toLowerCase() === trimmed.toLowerCase(),
 		);
 		if (!match) return this.plugin.t("error.notFound");
 		if (match.id === this.node.id) return this.plugin.t("error.moveIntoSelf");
 		if (match.id.toLowerCase().startsWith(this.node.id.toLowerCase() + "/")) {
 			return this.plugin.t("error.moveIntoDescendant");
 		}
-		return match.id;
+		return match;
 	}
 
 	async submit(value: string): Promise<void> {
@@ -282,7 +290,7 @@ export class MovePageModal extends InputModal {
 			new Notice(target);
 			return;
 		}
-		const result = await this.operations.movePage(this.node.id, target);
+		const result = await this.operations.movePage(this.node.id, target?.id ?? null);
 		if (!result.ok) {
 			new Notice(result.message);
 			return;
@@ -293,7 +301,7 @@ export class MovePageModal extends InputModal {
 }
 
 export class DeletePageModal extends Modal {
-	private withChildren = true;
+	private withChildren: boolean;
 
 	constructor(
 		app: App,
@@ -302,37 +310,27 @@ export class DeletePageModal extends Modal {
 		private readonly onConfirm: (options: DeleteOptions) => void,
 	) {
 		super(app);
+		this.withChildren = node.kind !== "parent" || node.descendantCount > 0;
 	}
 
 	onOpen(): void {
-		this.titleEl.setText(this.plugin.t("modal.delete.title"));
+		this.titleEl.setText(this.plugin.t(this.node.kind === "attachment" ? "modal.delete.attachmentTitle" : "modal.delete.title"));
 		const body = this.contentEl.createDiv({ cls: "sp-modal-body" });
 		body.createEl("p", { text: this.node.title });
+		const counts = { pages: this.node.descendantCount, attachments: this.node.attachmentCount };
 
 		if (this.node.kind === "group") {
 			// 分组目录没有自己的笔记，删它就是删整个目录 —— 不写清楚会把「删一个空壳」
 			// 当成小事，实际连里面所有笔记一起走。
 			body.createEl("p", {
-				text: this.plugin.t("modal.delete.groupImpact", {
-					direct: this.node.childIds.length,
-					all: this.node.descendantCount,
-				}),
+				text: this.plugin.t("modal.delete.groupContents"),
 			});
 		}
 
 		if (this.node.kind === "parent") {
-			// 有子页面才有第二个选项，否则「连带删除」与「只删笔记」是同一件事。
-			if (this.node.descendantCount > 0) {
-				// 两个数字分开给：直接子页面是「我看得见的几行」，全部后代是「会一起被移走的页面数」。
-				// 只给后者的话，深层子页面会被当成不存在。
-				body.createEl("p", {
-					text: this.plugin.t("modal.delete.impact", {
-						direct: this.node.childIds.length,
-						all: this.node.descendantCount,
-					}),
-				});
+			if (this.node.childIds.length > 0) {
 				new Setting(this.contentEl)
-					.setName(this.plugin.t("modal.delete.withChildren", { count: this.node.descendantCount }))
+					.setName(this.plugin.t("modal.delete.withContents"))
 					.setDesc(this.plugin.t("modal.delete.noteOnly"))
 					.addToggle((toggle) => toggle.setValue(this.withChildren).onChange((value) => (this.withChildren = value)));
 			} else {
@@ -340,6 +338,9 @@ export class DeletePageModal extends Modal {
 			}
 		}
 
+		if (this.node.kind === "group" || this.node.kind === "parent") {
+			body.createEl("p", { text: this.plugin.t("modal.delete.indexedContents", counts) });
+		}
 		body.createEl("p", { text: this.plugin.t("modal.delete.followObsidian") });
 
 		const buttons = this.contentEl.createDiv({ cls: "sp-modal-buttons" });

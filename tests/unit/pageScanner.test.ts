@@ -6,7 +6,7 @@ import { FakeVault, sampleVault } from "../fixtures/fakeVault";
 const titles = (snapshot: { roots: string[]; nodes: Map<string, { title: string }> }) =>
 	snapshot.roots.map((id) => snapshot.nodes.get(id)?.title);
 
-describe("扫描：三类节点", () => {
+describe("扫描：页面、分组与附件", () => {
 	it("现有库形状零配对也能成树", async () => {
 		const vault = new FakeVault({
 			"首页.md": "",
@@ -39,10 +39,11 @@ describe("扫描：三类节点", () => {
 		expect(snapshot.nodes.get("项目A.md" as never)?.kind).toBe("leaf");
 	});
 
-	it("没有页面后代的目录默认不出现，也不进 warnings", async () => {
+	it("附件所在的目录出现，只有隐藏文件的目录默认隐藏", async () => {
 		const vault = new FakeVault({ "首页.md": "", "_assets/图片.png": "", "空目录/.keep": "" });
 		const snapshot = await scan(vault, "");
-		expect(snapshot.roots).toEqual(["首页.md"]);
+		expect(snapshot.roots).toEqual(["_assets", "首页.md"]);
+		expect(snapshot.nodes.get("_assets" as never)?.attachmentCount).toBe(1);
 		expect(snapshot.warnings).toHaveLength(0);
 	});
 
@@ -64,10 +65,15 @@ describe("扫描：三类节点", () => {
 		expect(snapshot.roots).toEqual(["正常.md"]);
 	});
 
-	it("非 Markdown 文件不进树也不报异常", async () => {
+	it("附件保留扩展名，不计入页面数", async () => {
 		const vault = new FakeVault({ "项目A/项目A.md": "", "项目A/图.png": "", "项目A/数据.json": "" });
 		const snapshot = await scan(vault, "");
-		expect(snapshot.nodes.get("项目A" as never)?.childIds).toEqual([]);
+		expect(snapshot.nodes.get("项目A" as never)).toMatchObject({
+			childIds: ["项目A/数据.json", "项目A/图.png"],
+			descendantCount: 0,
+			attachmentCount: 2,
+		});
+		expect(snapshot.nodes.get("项目A/图.png" as never)).toMatchObject({ kind: "attachment", title: "图.png" });
 	});
 
 	it("扩展名大小写不敏感", async () => {
@@ -172,12 +178,13 @@ describe("索引查询", () => {
 		expect(index.getChildren(null).map((n) => n.title)).toEqual(index.getRoots().map((n) => n.title));
 	});
 
-	it("搜索只命中页面，不含分组目录", async () => {
+	it("搜索命中页面和附件，跳过分组目录", async () => {
 		const vault = sampleVault();
 		const index = new PageIndex();
 		index.replace(await scan(vault, ""));
 		expect(index.search("内存").map((n) => n.title)).toEqual(["堆内存"]);
 		expect(index.search("Java")).toHaveLength(0);
+		expect(index.search("图片.png").map((n) => n.title)).toEqual(["图片.png"]);
 	});
 
 	it("统计区分页面与分组目录", async () => {
@@ -185,8 +192,7 @@ describe("索引查询", () => {
 		const index = new PageIndex();
 		index.replace(await scan(vault, ""));
 		const stats = index.stats();
-		// Java、Java/jvm、Java/并发 是分组目录；设计 是父页面。
-		expect(stats.groups).toBe(3);
+		expect(stats.groups).toBe(4);
 		expect(stats.pages).toBe(8);
 	});
 });

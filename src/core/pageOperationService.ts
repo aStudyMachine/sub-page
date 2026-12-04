@@ -1,10 +1,10 @@
 import { VaultAdapter } from "../adapters/vaultAdapter";
 import { childIdOf, PageId } from "../models/pageId";
-import { PageNode } from "../models/pageNode";
+import { isFolderNode, isPageNode, PageNode } from "../models/pageNode";
 import { PageOrderStore } from "../repository/pageOrderStore";
 import { DEFAULT_MAX_DEPTH, isExcludedFolder } from "../repository/pageScanner";
-import { checkName } from "../utils/nameValidator";
-import { basename, dirname, isMarkdownFile, joinPath, normalizePath, stripExtension } from "../utils/pathUtils";
+import { checkName, isImportableFileName, numberedFileName } from "../utils/nameValidator";
+import { basename, dirname, fileExtension, isMarkdownFile, joinPath, normalizePath, stripExtension } from "../utils/pathUtils";
 import { AgentSkillInstaller } from "./agentSkillInstaller";
 
 export type OpFailureReason = "invalid-name" | "name-conflict" | "not-found" | "not-allowed" | "io-error" | "page-root-changed";
@@ -22,6 +22,22 @@ export interface DeleteOptions {
 export interface CreateOptions {
 	template?: string;
 	defaultTitle?: string;
+}
+
+export interface ImportFile {
+	readonly name: string;
+	arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+export interface ImportResult {
+	parentId: PageId | null;
+	imported: number;
+	failures: string[];
+}
+
+interface DeleteResult {
+	deletedPages: number;
+	deletedAttachments: number;
 }
 
 export interface OperationDeps {
@@ -114,7 +130,7 @@ export class PageOperationService {
 
 	/** 改名时要把自己的旧路径从冲突检查里排掉：叶子是文件，父页面是目录加同名文件。 */
 	private selfPaths(node: PageNode): string[] {
-		if (node.kind === "leaf") return node.filePath ? [node.filePath] : [];
+		if (!isFolderNode(node)) return node.filePath ? [node.filePath] : [];
 		return node.filePath ? [node.folderPath, node.filePath] : [node.folderPath];
 	}
 
@@ -132,6 +148,7 @@ export class PageOperationService {
 
 		const parent = parentId ? this.deps.getNode(parentId) : undefined;
 		if (parentId && !parent) return fail("not-found", "父页面不在索引里，请先重建索引");
+		if (parent?.kind === "attachment") return this.attachmentTarget();
 
 		const parentFolder = parent?.folderPath ?? this.deps.getPageRoot();
 		let title = baseTitle;
@@ -176,6 +193,71 @@ export class PageOperationService {
 		return this.relativeId(filePath) as PageId;
 	}
 
+	// ---------------------------------------------------------------- 外部文件导入
+
+	importFiles(parentId: PageId | null, files: readonly ImportFile[]): Promise<OpResult<ImportResult>> {
+		return this.run(async () => {
+			const parent = parentId ? this.deps.getNode(parentId) : undefined;
+			if (parentId && !parent) return fail("not-found", "目标不在索引里，请先重建索引");
+			if (parent?.kind === "attachment") return this.attachmentTarget();
+			if (parent?.kind === "leaf") {
+				return this.runWithPairedLeaf(parent, (folder, pairedId) => this.copyFiles(folder, pairedId, files));
+			}
+			try {
+				const result = await this.copyFiles(parent?.folderPath ?? this.deps.getPageRoot(), parentId, files);
+				await this.deps.refresh();
+				return ok(result);
+			} catch (error) {
+				return fail("io-error", messageOf(error));
+			}
+		});
+	}
+
+	private async copyFiles(folder: string, parentId: PageId | null, files: readonly ImportFile[]): Promise<ImportResult> {
+		const { files: existingFiles, folders } = await this.adapter.listFolderContents(folder);
+		const names = new Set([...existingFiles, ...folders].map((path) => basename(path).toLowerCase()));
+		// 非根目录里同名的 Markdown 会变成配对笔记，导入时为它保留独立子节点。
+		const pairedStem = parentId === null ? null : basename(folder).toLowerCase();
+		const result: ImportResult = { parentId, imported: 0, failures: [] };
+		for (const file of files) {
+			try {
+				if (!isImportableFileName(file.name)) {
+					throw new Error(this.text("error.importName", "无法使用此文件名", ""));
+				}
+				const extension = fileExtension(file.name);
+				const stem = file.name.slice(0, file.name.length - extension.length);
+				let name = file.name;
+				for (let number = 2; ; number++) {
+					const key = name.toLowerCase();
+					const wouldPair = isMarkdownFile(name) && stripExtension(key) === pairedStem;
+					if (!names.has(key) && !wouldPair) break;
+					name = numberedFileName(stem, extension, number);
+					if (!isImportableFileName(name)) throw new Error(this.text("error.importName", "无法使用此文件名", ""));
+				}
+				await this.adapter.createBinary(joinPath(folder, name), await file.arrayBuffer());
+				names.add(name.toLowerCase());
+				result.imported++;
+			} catch (error) {
+				result.failures.push(`${file.name}: ${messageOf(error)}`);
+			}
+		}
+		if (result.imported === 0) {
+			const detail = result.failures.join("\n");
+			throw new Error(this.text("notice.importFailed", "导入失败：{detail}", detail));
+		}
+		return result;
+	}
+
+	private attachmentTarget(): OpResult<never> {
+		return fail("not-allowed", this.text("error.attachmentTarget", "附件不能接收子项", ""));
+	}
+
+	private async fileNameTaken(folder: string, name: string, ignorePath?: string): Promise<boolean> {
+		const { files, folders } = await this.adapter.listFolderContents(folder);
+		return [...files, ...folders].some((path) =>
+			path !== ignorePath && basename(path).toLowerCase() === name.toLowerCase());
+	}
+
 	// ---------------------------------------------------------------- 改名
 
 	renamePage(id: PageId, rawTitle: string): Promise<OpResult<PageId>> {
@@ -187,20 +269,29 @@ export class PageOperationService {
 		if (!node) return fail("not-found", "页面不在索引里，请先重建索引");
 		const title = rawTitle.trim();
 		if (title === node.title) return ok(id);
-		const check = checkName(title);
-		if (!check.ok) return fail("invalid-name", describeNameProblem(check.problem, check.detail));
-		if (node.kind !== "leaf" && this.isExcluded(title)) {
+		if (node.kind === "attachment") {
+			if (!isImportableFileName(title) || fileExtension(title) !== fileExtension(node.title)) {
+				return fail("invalid-name", this.text("error.attachmentName", "请输入合法文件名并保留原扩展名", ""));
+			}
+		} else {
+			const check = checkName(title);
+			if (!check.ok) return fail("invalid-name", describeNameProblem(check.problem, check.detail));
+		}
+		if (isFolderNode(node) && this.isExcluded(title)) {
 			return fail("not-allowed", this.text("error.excludedFolderName", "目录名「{detail}」在排除范围内", title));
 		}
 
 		const parentFolder = node.parentId ? this.abs(node.parentId) : this.deps.getPageRoot();
-		if (await this.checkConflict(parentFolder, title, this.selfPaths(node))) {
+		const conflict = node.kind === "attachment"
+			? await this.fileNameTaken(parentFolder, title, node.filePath!)
+			: await this.checkConflict(parentFolder, title, this.selfPaths(node));
+		if (conflict) {
 			return fail("name-conflict", `同级已经有一个「${title}」了`);
 		}
 
-		if (node.kind === "leaf") {
+		if (!isFolderNode(node)) {
 			const from = node.filePath!;
-			const to = joinPath(parentFolder, title + ".md");
+			const to = joinPath(parentFolder, node.kind === "leaf" ? title + ".md" : title);
 			try {
 				await this.adapter.renameFile(from, to);
 			} catch (error) {
@@ -290,12 +381,13 @@ export class PageOperationService {
 
 		const parent = targetParentId ? this.deps.getNode(targetParentId) : undefined;
 		if (targetParentId && !parent) return fail("not-found", "父页面不在索引里，请先重建索引");
+		if (parent?.kind === "attachment") return this.attachmentTarget();
 		if (this.exceedsFolderDepth(node, (parent?.depth ?? 0) + 1)) {
 			return fail("not-allowed", this.text("error.moveDepth", "移动后子页面目录将超出页面树扫描范围", ""));
 		}
 
 		if (parent?.kind === "leaf") {
-			if (parent.title.toLowerCase() === node.title.toLowerCase()) {
+			if (node.kind !== "attachment" && parent.title.toLowerCase() === node.title.toLowerCase()) {
 				return fail("name-conflict", `目标位置已经有「${node.title}」了`);
 			}
 			return this.pairLeaf(
@@ -306,7 +398,10 @@ export class PageOperationService {
 		}
 
 		const targetFolder = targetParentId ? this.abs(targetParentId) : this.deps.getPageRoot();
-		if (await this.checkConflict(targetFolder, node.title)) {
+		const conflict = node.kind === "attachment"
+			? await this.fileNameTaken(targetFolder, node.title)
+			: await this.checkConflict(targetFolder, node.title);
+		if (conflict) {
 			return fail("name-conflict", `目标位置已经有「${node.title}」了`);
 		}
 
@@ -321,21 +416,21 @@ export class PageOperationService {
 	}
 
 	private exceedsFolderDepth(node: PageNode, targetDepth: number): boolean {
-		if (node.kind === "leaf") return false;
+		if (!isFolderNode(node)) return false;
 		return targetDepth > DEFAULT_MAX_DEPTH ||
 			this.deps.getChildren(node.id).some((child) => this.exceedsFolderDepth(child, targetDepth + 1));
 	}
 
 	private async moveIntoFolder(node: PageNode, folder: string): Promise<PageId> {
-		const from = node.kind === "leaf" ? node.filePath! : node.folderPath;
+		const from = isFolderNode(node) ? node.folderPath : node.filePath!;
 		const to = joinPath(folder, basename(from));
-		if (node.kind === "leaf") await this.adapter.renameFile(from, to);
-		else await this.adapter.renameFolder(from, to);
+		if (isFolderNode(node)) await this.adapter.renameFolder(from, to);
+		else await this.adapter.renameFile(from, to);
 		return this.relativeId(to) as PageId;
 	}
 
 	private recordMove(node: PageNode, scope: string, resultId: PageId, destinationKeys?: string[], pairedLeaf?: PageNode): Promise<void> {
-		const subtree = node.kind === "leaf" ? undefined : { from: node.id, to: resultId };
+		const subtree = isFolderNode(node) ? { from: node.id, to: resultId } : undefined;
 		const paired = pairedLeaf && { scope: scopeOfNode(pairedLeaf), oldKey: childKey(pairedLeaf), newKey: pairedLeaf.title };
 		const saveOrder = () => this.order.moveKey(scopeOfNode(node), scope, childKey(node), undefined, { subtree, destinationKeys, paired });
 		return subtree ? this.saveFolderChange(node.id, resultId, saveOrder) : saveOrder();
@@ -343,11 +438,11 @@ export class PageOperationService {
 
 	// ---------------------------------------------------------------- 删除
 
-	deletePage(id: PageId, options: DeleteOptions): Promise<OpResult<{ deletedPages: number }>> {
+	deletePage(id: PageId, options: DeleteOptions): Promise<OpResult<DeleteResult>> {
 		return this.run(() => this.deletePageInRoot(id, options));
 	}
 
-	private async deletePageInRoot(id: PageId, options: DeleteOptions): Promise<OpResult<{ deletedPages: number }>> {
+	private async deletePageInRoot(id: PageId, options: DeleteOptions): Promise<OpResult<DeleteResult>> {
 		const node = this.deps.getNode(id);
 		if (!node) return fail("not-found", "页面不在索引里，请先重建索引");
 
@@ -361,20 +456,20 @@ export class PageOperationService {
 			// 不摘顺序条目：目录还在，它降级成同名的分组目录，键一个字符都没变。
 			// 摘掉等于把用户排好的位置悄悄打回按名排序。
 			await this.deps.refresh();
-			return ok({ deletedPages: 1 });
+			return ok({ deletedPages: 1, deletedAttachments: 0 });
 		}
 
-		const target = node.kind === "leaf" ? node.filePath! : node.folderPath;
-		// 分组目录自己没有笔记，后代数就是全部页面数；父页面要把它自己那一篇算上。
-		const deletedPages = node.kind === "leaf" ? 1 : node.kind === "group" ? node.descendantCount : node.descendantCount + 1;
+		const target = isFolderNode(node) ? node.folderPath : node.filePath!;
+		const deletedPages = node.descendantCount + (isPageNode(node) ? 1 : 0);
+		const deletedAttachments = node.attachmentCount + (node.kind === "attachment" ? 1 : 0);
 		try {
 			await this.adapter.trash(target);
 		} catch (error) {
 			return fail("io-error", `删除失败：${messageOf(error)}`);
 		}
-		return this.afterFileChange({ deletedPages }, () => this.order.removeEntries(
+		return this.afterFileChange({ deletedPages, deletedAttachments }, () => this.order.removeEntries(
 			[{ scope: scopeOfNode(node), key: basename(target) }],
-			node.kind === "leaf" ? undefined : node.id,
+			isFolderNode(node) ? node.id : undefined,
 		));
 	}
 
@@ -388,6 +483,7 @@ export class PageOperationService {
 	private async pairPageInRoot(id: PageId, template?: string): Promise<OpResult<PageId>> {
 		const node = this.deps.getNode(id);
 		if (!node) return fail("not-found", "页面不在索引里，请先重建索引");
+		if (node.kind === "attachment") return this.attachmentTarget();
 		if (node.kind === "parent") return ok(id);
 
 		const autoCollapse = this.deps.collapseEmptyParents?.();
@@ -412,11 +508,19 @@ export class PageOperationService {
 	}
 
 	/** 首次添加子页面时一并配对，写入或移动失败时恢复原笔记。 */
-	private async pairLeaf(
+	private pairLeaf(
 		node: PageNode,
 		addChild?: (folder: string) => Promise<PageId>,
 		recordChildMove?: (resultId: PageId, parentId: PageId) => Promise<void>,
 	): Promise<OpResult<PageId>> {
+		return this.runWithPairedLeaf(node, (folder, parentId) => addChild?.(folder) ?? Promise.resolve(parentId), recordChildMove);
+	}
+
+	private async runWithPairedLeaf<T>(
+		node: PageNode,
+		action: (folder: string, parentId: PageId) => Promise<T>,
+		recordChildMove?: (value: T, parentId: PageId) => Promise<void>,
+	): Promise<OpResult<T>> {
 		const from = node.filePath!;
 		const folder = joinPath(dirname(from), node.title);
 		const to = joinPath(folder, basename(from));
@@ -438,11 +542,11 @@ export class PageOperationService {
 
 			let paired = false;
 			const parentId = this.relativeId(folder) as PageId;
-			let resultId = parentId;
+			let value: T;
 			try {
 				await this.adapter.renameFile(from, to);
 				paired = true;
-				if (addChild) resultId = await addChild(folder);
+				value = await action(folder, parentId);
 			} catch (error) {
 				try {
 					if (paired) await this.adapter.renameFile(to, from);
@@ -455,8 +559,8 @@ export class PageOperationService {
 			}
 
 			// 键从「名字.md」变成「名字」，原笔记在同级的位置需要保留。
-			return await this.afterFileChange(resultId, () => recordChildMove
-				? recordChildMove(resultId, parentId)
+			return await this.afterFileChange(value, () => recordChildMove
+				? recordChildMove(value, parentId)
 				: this.order.renameKey(scopeOfNode(node), basename(from), basename(folder)));
 		} catch (error) {
 			return fail("io-error", `配对失败：${messageOf(error)}`);
@@ -585,9 +689,9 @@ export class PageOperationService {
 	}
 }
 
-/** 子项在顺序文件里的键：文件名带 .md，目录名不带。 */
+/** 子项在顺序文件里的键：完整文件名或目录名。 */
 export function childKey(node: PageNode): string {
-	return node.kind === "leaf" ? basename(node.filePath ?? node.title) : basename(node.folderPath);
+	return isFolderNode(node) ? basename(node.folderPath) : basename(node.filePath ?? node.title);
 }
 
 function scopeOfNode(node: PageNode): string {

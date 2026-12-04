@@ -1,29 +1,27 @@
 import { PageId } from "./pageId";
 import { PageMetadata } from "./pageMetadata";
 
-/**
- * 页面树里的三种节点（ADR-0001）。配对是可选升级动作，不是存在前提 ——
- * 现有库零配对也必须能直接成树。
- */
-export type NodeKind = "parent" | "leaf" | "group";
+export type NodeKind = "parent" | "leaf" | "group" | "attachment";
 
 export interface PageNode {
 	id: PageId;
 	kind: NodeKind;
-	/** 显示名：文件节点去掉 .md，目录节点取最后一段。 */
+	/** 笔记去掉 .md，附件保留完整文件名，目录取最后一段。 */
 	title: string;
 	depth: number;
 	/** null 表示直接挂在页面根下。 */
 	parentId: PageId | null;
 	/** 已按顺序文件排好序的子节点。 */
 	childIds: PageId[];
-	/** 可直接打开的笔记路径；分组目录没有。 */
+	/** 笔记或附件的路径；分组目录没有。 */
 	filePath: string | null;
 	/** 容纳子页面的目录；叶子页面为自己的父目录。 */
 	folderPath: string;
 	metadata: PageMetadata;
 	/** 递归子页面数量，用于徽标与删除确认。 */
 	descendantCount: number;
+	/** 递归附件数量，用于删除确认。 */
+	attachmentCount: number;
 	/** 文件时间戳；分组目录为 0。正文块按 created / modified 排序时用。 */
 	modifiedAt: number;
 	createdAt: number;
@@ -52,5 +50,9 @@ export interface PageTreeSnapshot {
 }
 
 export function isPageNode(node: PageNode): boolean {
-	return node.kind !== "group";
+	return node.kind === "parent" || node.kind === "leaf";
+}
+
+export function isFolderNode(node: PageNode): boolean {
+	return node.kind === "parent" || node.kind === "group";
 }

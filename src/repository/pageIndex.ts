@@ -1,5 +1,5 @@
 import { PageId, isRootScope } from "../models/pageId";
-import { PageNode, PageTreeSnapshot } from "../models/pageNode";
+import { isPageNode, PageNode, PageTreeSnapshot } from "../models/pageNode";
 
 /**
  * 内存索引：整树扫描替换快照，笔记保存仅替换对应节点。
@@ -101,11 +101,13 @@ export class PageIndex {
 
 	stats(): { pages: number; groups: number; roots: number; warnings: number } {
 		let groups = 0;
+		let pages = 0;
 		for (const node of this.snapshot.nodes.values()) {
 			if (node.kind === "group") groups += 1;
+			if (isPageNode(node)) pages += 1;
 		}
 		return {
-			pages: this.snapshot.nodes.size - groups,
+			pages,
 			groups,
 			roots: this.snapshot.roots.length,
 			warnings: this.snapshot.warnings.length,

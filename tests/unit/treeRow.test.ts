@@ -76,6 +76,7 @@ const parentNode: PageNode = {
 	depth: 1,
 	childIds: ["jvm/gc" as PageId],
 	descendantCount: 1,
+	attachmentCount: 0,
 	metadata: {},
 	modifiedAt: 0,
 	createdAt: 0,
@@ -90,6 +91,7 @@ const leafNode: PageNode = {
 	folderPath: "",
 	childIds: [],
 	descendantCount: 0,
+	attachmentCount: 0,
 };
 
 beforeEach(() => {

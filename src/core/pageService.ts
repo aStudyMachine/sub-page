@@ -6,8 +6,8 @@ import { SubPageSettings } from "../models/settings";
 import { PageIndex } from "../repository/pageIndex";
 import { PageMetadataReader } from "../repository/pageMetadataReader";
 import { PageOrderStore } from "../repository/pageOrderStore";
-import { scan } from "../repository/pageScanner";
-import { isMarkdownFile, isSameOrDescendantPath, normalizePath } from "../utils/pathUtils";
+import { isVisibleFile, scan } from "../repository/pageScanner";
+import { basename, isSameOrDescendantPath, normalizePath } from "../utils/pathUtils";
 import { PageOperationService } from "./pageOperationService";
 import { collectStructureIssues, StructureReport } from "./structureIssues";
 
@@ -288,13 +288,13 @@ export class PageService {
 		if (event.kind === "modify") {
 			// 树形来自目录结构、标题来自文件名，正文与 frontmatter 都改不动它。
 			// 若是全量重扫，一万页的库里每存一次盘都要重建一整棵树。
-			// 只有「索引里没有的 md」例外：同步盘直接落地的新文件常常只发 modify 不发 create。
+			// 同步盘直接落地的新文件有时只发 modify，索引里找不到时补扫一次。
 			const node = this.index.findByFilePath(event.path);
-			if (event.mtime !== undefined && isMarkdownFile(event.path)) {
+			if (event.mtime !== undefined && isVisibleFile(basename(event.path))) {
 				if (this.refreshing) this.modifiedDuringScan.set(event.path, event.mtime);
 				if (node) this.index.updateModifiedAt(node, event.mtime);
 			}
-			if (node || !isMarkdownFile(event.path)) {
+			if (node || !isVisibleFile(basename(event.path))) {
 				this.deps.onChange("metadata");
 				return;
 			}

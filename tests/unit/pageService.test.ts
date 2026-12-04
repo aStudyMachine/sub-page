@@ -14,7 +14,7 @@ function makeService(vault: FakeVault, overrides: Partial<typeof DEFAULT_SETTING
 	const problems: string[] = [];
 	const service = new PageService({
 		adapter: vault,
-		orderPath: ORDER_FILE_NAME,
+		orderPath: `.obsidian/plugins/sub-page/${ORDER_FILE_NAME}`,
 		settings: () => ({ ...DEFAULT_SETTINGS, ...overrides }),
 		onChange: (reason) => changes.push(reason),
 		onProblem: (message) => problems.push(message),
@@ -338,7 +338,7 @@ describe("页面根切换", () => {
 		const settings = { ...DEFAULT_SETTINGS };
 		const service = new PageService({
 			adapter: vault,
-			orderPath: ORDER_FILE_NAME,
+			orderPath: `.obsidian/plugins/sub-page/${ORDER_FILE_NAME}`,
 			settings: () => settings,
 			onChange: () => undefined,
 			debounceMs: 5,

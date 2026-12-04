@@ -40,6 +40,11 @@ export class PageTreeView extends ItemView {
 		onDropOn: (draggedId, targetId) => this.moveAsChild(draggedId, targetId),
 		onDropBetween: (draggedId, targetId, position) => this.reorderBefore(draggedId, targetId, position),
 		onDropRoot: (draggedId) => this.moveAsChild(draggedId, null),
+		canDropOn: (id) => {
+			const node = this.service.getNode(id as PageId);
+			return !!node && node.kind !== "attachment";
+		},
+		onDropFiles: (targetId, files, skipped) => void this.importFiles(targetId as PageId | null, files, skipped),
 	});
 
 	constructor(
@@ -140,9 +145,8 @@ export class PageTreeView extends ItemView {
 				this.listEl.querySelector(".is-focused")?.removeClass("is-focused");
 			}
 		});
-		this.drag.attach(this.listEl);
-
 		this.emptyEl = container.createDiv({ cls: "sp-empty" });
+		this.drag.attach(this.listEl, this.emptyEl);
 	}
 
 	// ------------------------------------------------------------ 渲染
@@ -481,6 +485,33 @@ export class PageTreeView extends ItemView {
 	}
 
 	// ------------------------------------------------------------ 拖拽落点
+
+	private async importFiles(targetId: PageId | null, files: File[], skipped: number): Promise<void> {
+		if (skipped || files.length === 0) new Notice(this.plugin.t("notice.importFilesOnly"));
+		if (files.length === 0) return;
+		const operations = this.renderedOperations;
+		if (!operations || !this.service.isCurrentOperationSource(operations)) {
+			new Notice(this.plugin.t("error.pageRootChanged"));
+			return;
+		}
+		const result = await operations.importFiles(targetId, files);
+		if (!result.ok) {
+			new Notice(result.message);
+			return;
+		}
+		const { parentId, imported, failures } = result.value;
+		new Notice(this.plugin.t("notice.imported", { count: imported }));
+		if (failures.length) new Notice(this.plugin.t("notice.importFailed", { detail: failures.join("\n") }), 8000);
+		if (result.warning) new Notice(result.warning);
+		if (!this.service.isCurrentOperationSource(operations)) return;
+		if (parentId) {
+			const ancestors = this.service.getAncestors(parentId).map((node) => node.id);
+			this.expanded = expandAncestors(this.expanded, [...ancestors, parentId]);
+			void this.plugin.setExpandedIds(this.expanded);
+		}
+		this.searchEl.value = this.searchTerm = "";
+		this.render();
+	}
 
 	private moveAsChild(draggedId: string, targetId: string | null): void {
 		const operations = this.service.operations;

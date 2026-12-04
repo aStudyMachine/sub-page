@@ -1,7 +1,7 @@
 import { FolderListing, VaultAdapter } from "../adapters/vaultAdapter";
 import { PageId } from "../models/pageId";
 import { EMPTY_METADATA } from "../models/pageMetadata";
-import { NodeKind, PageNode, PageTreeSnapshot, ScanWarning } from "../models/pageNode";
+import { isPageNode, NodeKind, PageNode, PageTreeSnapshot, ScanWarning } from "../models/pageNode";
 import { OrderMap, orderChildren } from "../models/pageOrder";
 import { naturalCompare } from "../utils/naturalSort";
 import { basename, isMarkdownFile, isSameOrDescendantPath, normalizePath, pathDepth, stripExtension } from "../utils/pathUtils";
@@ -13,8 +13,7 @@ export interface ScanOptions {
 	/** 额外排除的目录名（默认清单在调用侧拼好）。 */
 	excludedFolders?: string[];
 	/**
-	 * 显示不含任何页面的目录（灰色行，可右键升级为父页面）。
-	 * 默认关闭：_assets 这类目录不该干扰视图。
+	 * 显示不含页面或附件的目录。
 	 */
 	showEmptyFolders?: boolean;
 }
@@ -23,6 +22,10 @@ export const DEFAULT_MAX_DEPTH = 32;
 
 export function isExcludedFolder(name: string, excluded: ReadonlySet<string>): boolean {
 	return name.startsWith(".") || excluded.has(name.toLowerCase());
+}
+
+export function isVisibleFile(name: string): boolean {
+	return isMarkdownFile(name) || !name.startsWith(".");
 }
 
 interface TempNode {
@@ -75,16 +78,17 @@ export async function scan(adapter: VaultAdapter, pageRoot: string, options: Sca
 			depth === 0 ? null : markdownFiles.find((file) => stripExtension(file.name).toLowerCase() === folderName.toLowerCase()) ?? null;
 
 		checkNameConflicts(listing.folders.map((entry) => entry.name), folderPath, warnings);
-		checkNameConflicts(markdownFiles.map((entry) => stripExtension(entry.name)), folderPath, warnings);
+		checkNameConflicts(listing.files.filter((entry) => isVisibleFile(entry.name)).map((entry) => entry.name), folderPath, warnings);
 
 		const children: TempNode[] = [];
 
-		for (const file of markdownFiles) {
-			if (selfFile && file.path.toLowerCase() === selfFile.path.toLowerCase()) continue;
+		for (const file of listing.files) {
+			if (!isVisibleFile(file.name) || file === selfFile) continue;
+			const markdown = isMarkdownFile(file.name);
 			children.push({
 				id: relOf(file.path) as PageId,
-				kind: "leaf",
-				title: stripExtension(file.name),
+				kind: markdown ? "leaf" : "attachment",
+				title: markdown ? stripExtension(file.name) : file.name,
 				key: file.name,
 				filePath: file.path,
 				folderPath,
@@ -103,7 +107,7 @@ export async function scan(adapter: VaultAdapter, pageRoot: string, options: Sca
 			const sub = await visitFolder(folder.path, depth + 1);
 			if (sub.self) {
 				children.push(sub.self);
-			} else if (sub.children.length > 0) {
+			} else if (sub.children.length > 0 || options.showEmptyFolders) {
 				children.push({
 					id: relOf(folder.path) as PageId,
 					kind: "group",
@@ -112,18 +116,6 @@ export async function scan(adapter: VaultAdapter, pageRoot: string, options: Sca
 					filePath: null,
 					folderPath: folder.path,
 					children: sub.children,
-					mtime: 0,
-					ctime: 0,
-				});
-			} else if (options.showEmptyFolders) {
-				children.push({
-					id: relOf(folder.path) as PageId,
-					kind: "group",
-					title: folder.name,
-					key: folder.name,
-					filePath: null,
-					folderPath: folder.path,
-					children: [],
 					mtime: 0,
 					ctime: 0,
 				});
@@ -166,10 +158,10 @@ export async function scan(adapter: VaultAdapter, pageRoot: string, options: Sca
 		);
 		const ids: PageId[] = [];
 		let pages = 0;
+		let attachments = 0;
 		for (const child of sorted) {
 			const descendants = flatten(child.children, child.id, child.id, depth + 1);
-			// 只数页面，不数分组目录：删除确认里「全部后代 M 个」指的是会被一起移走的页面。
-			nodes.set(child.id, {
+			const node: PageNode = {
 				id: child.id,
 				kind: child.kind,
 				title: child.title,
@@ -180,14 +172,17 @@ export async function scan(adapter: VaultAdapter, pageRoot: string, options: Sca
 				folderPath: child.folderPath,
 				metadata: EMPTY_METADATA,
 				descendantCount: descendants.pages,
+				attachmentCount: descendants.attachments,
 				modifiedAt: child.mtime,
 				createdAt: child.ctime,
-			});
+			};
+			nodes.set(child.id, node);
 			folderCount += child.kind === "group" ? 1 : 0;
-			pages += descendants.pages + (child.kind === "group" ? 0 : 1);
+			pages += descendants.pages + (isPageNode(node) ? 1 : 0);
+			attachments += descendants.attachments + (child.kind === "attachment" ? 1 : 0);
 			ids.push(child.id);
 		}
-		return { ids, pages };
+		return { ids, pages, attachments };
 	};
 
 	const roots = flatten(rootChildren, null, "", 1);

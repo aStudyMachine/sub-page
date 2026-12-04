@@ -98,7 +98,10 @@ function renderBlock(
 			});
 			return;
 		}
-		const children = sortChildren(plugin.service.getChildren(node.id), config.sort);
+		const children = sortChildren(plugin.service.getChildren(node.id).filter(
+			(child) => child.kind !== "attachment" &&
+				(child.kind !== "group" || child.descendantCount > 0 || plugin.settings.showEmptyFolders),
+		), config.sort);
 		const shown = config.limit > 0 ? children.slice(0, config.limit) : children;
 		if (shown.length === 0) {
 			const empty = el.createDiv({ cls: "sp-block-empty" });

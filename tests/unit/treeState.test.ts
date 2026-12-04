@@ -15,6 +15,7 @@ function node(id: string, parentId: string | null, childIds: string[] = []): Pag
 		folderPath: id,
 metadata: {},
 descendantCount: 0,
+attachmentCount: 0,
 modifiedAt: 0,
 createdAt: 0,
 };

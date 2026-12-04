@@ -33,12 +33,14 @@ export function openPageMenuAt(plugin: SubPagePlugin, position: { x: number; y: 
 	const t = (key: string, vars?: Record<string, string | number>) => plugin.t(key, vars);
 
 	if (node) {
-		menu.addItem((item) =>
-			item
-				.setTitle(t("menu.newChild"))
-				.setIcon("file-plus")
-				.onClick(onCurrentRoot(() => openCreate(plugin, node.id))),
-		);
+		if (node.kind !== "attachment") {
+			menu.addItem((item) =>
+				item
+					.setTitle(t("menu.newChild"))
+					.setIcon("file-plus")
+					.onClick(onCurrentRoot(() => openCreate(plugin, node.id))),
+			);
+		}
 		menu.addItem((item) =>
 			item.setTitle(t("menu.newSibling")).setIcon("files").onClick(onCurrentRoot(() => openCreate(plugin, node.parentId))),
 		);
@@ -71,10 +73,10 @@ export function openPageMenuAt(plugin: SubPagePlugin, position: { x: number; y: 
 					.onClick(onCurrentRoot(() => void unpair(plugin, node))),
 			);
 		}
-		if (node.kind === "parent" || node.kind === "leaf") {
+		if (node.filePath) {
 			menu.addItem((item) =>
 				item
-					.setTitle(t("menu.copyLink"))
+					.setTitle(t(node.kind === "attachment" ? "menu.copyAttachmentLink" : "menu.copyLink"))
 					.setIcon("link")
 					.onClick(onCurrentRoot(() => void copyLink(plugin, node))),
 			);
@@ -194,7 +196,7 @@ async function copyLink(plugin: SubPagePlugin, node: PageNode): Promise<void> {
 		new Notice(plugin.t("notice.linkMissing"));
 		return;
 	}
-	const target = plugin.app.metadataCache.fileToLinktext(file, "", true);
+	const target = plugin.app.metadataCache.fileToLinktext(file, "", node.kind !== "attachment");
 	await copyText(plugin, `[[${target}]]`, "notice.linkCopied");
 }
 
@@ -209,7 +211,8 @@ async function copyText(plugin: SubPagePlugin, text: string, successKey: "notice
 
 async function openInNewTab(plugin: SubPagePlugin, node: PageNode): Promise<void> {
 	if (!node.filePath) return;
-	await plugin.app.workspace.openLinkText(node.filePath, "", true);
+	const file = plugin.app.vault.getAbstractFileByPath(node.filePath);
+	if (file instanceof TFile) await plugin.app.workspace.getLeaf("tab").openFile(file);
 }
 
 type DesktopApp = SubPagePlugin["app"] & {
@@ -250,7 +253,10 @@ export async function requestDelete(plugin: SubPagePlugin, node: PageNode): Prom
 			new Notice(result.message);
 			return;
 		}
-		new Notice(plugin.t("notice.deleted", { count: result.value.deletedPages }));
+		const { deletedPages, deletedAttachments } = result.value;
+		new Notice(deletedAttachments
+			? plugin.t("notice.deletedWithAttachments", { pages: deletedPages, attachments: deletedAttachments })
+			: plugin.t("notice.deleted", { count: deletedPages }));
 		if (result.warning) new Notice(result.warning);
 	};
 

@@ -323,12 +323,12 @@ it("展开折叠原位切换父行箭头且不重建父行 DOM，metadata 刷新
 		const fullParent: PageNode = {
 			id: parent.id!, title: "JVM", kind: "parent", filePath: parent.filePath!,
 			folderPath: "jvm", parentId: null, depth: 1, childIds: [note.id],
-			descendantCount: 1, metadata: {}, modifiedAt: 0, createdAt: 0,
+			descendantCount: 1, attachmentCount: 0, metadata: {}, modifiedAt: 0, createdAt: 0,
 		};
 		const fullNote: PageNode = {
 			id: note.id, title: "GC", kind: "leaf", filePath: note.filePath,
 			folderPath: "jvm", parentId: parent.id!, depth: 2, childIds: [],
-			descendantCount: 0, metadata: {}, modifiedAt: 0, createdAt: 0,
+			descendantCount: 0, attachmentCount: 0, metadata: {}, modifiedAt: 0, createdAt: 0,
 		};
 		let resolveNoteMeta!: (meta: { icon?: string; description?: string }) => void;
 		let saved = new Set<string>();
