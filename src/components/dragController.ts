@@ -6,10 +6,12 @@ export interface DragHandlers {
 	onDropOn(draggedId: string, targetId: string): void;
 	onDropBetween(draggedId: string, targetId: string, position: "before" | "after"): void;
 	onDropRoot(draggedId: string): void;
+	canDropOn(id: string): boolean;
+	onDropFiles(targetId: string | null, files: File[], skipped: number): void;
 }
 
 export interface DragController {
-	attach(listEl: HTMLElement): void;
+	attach(listEl: HTMLElement, emptyEl: HTMLElement): void;
 	reset(): void;
 	destroy(): void;
 }
@@ -24,6 +26,9 @@ const EDGE_RATIO = 0.25;
 export function createDragController(handlers: DragHandlers): DragController {
 	let draggedId: string | null = null;
 	let list: HTMLElement | null = null;
+	let empty: HTMLElement | null = null;
+
+	const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes("Files") ?? false;
 
 	const rows = (): HTMLElement[] => (list ? Array.from(list.querySelectorAll<HTMLElement>(".sp-row")) : []);
 
@@ -35,6 +40,7 @@ export function createDragController(handlers: DragHandlers): DragController {
 			row.removeClass("is-dragging");
 		}
 		list?.removeClass("is-drop-root");
+		empty?.removeClass("is-drop-root");
 	};
 
 	const onDragStart = (event: DragEvent): void => {
@@ -48,28 +54,38 @@ export function createDragController(handlers: DragHandlers): DragController {
 	};
 
 	const onDragOver = (event: DragEvent): void => {
-		if (!draggedId || !list) return;
+		const external = hasFiles(event);
+		if (!external && !draggedId) return;
 		event.preventDefault();
-		if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+		if (external) event.stopPropagation();
 
 		const row = (event.target as HTMLElement | null)?.closest<HTMLElement>(".sp-row");
 		const id = row?.getAttribute("data-id");
 		clearMarks();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = external ? "copy" : "move";
 		if (!row || !id) {
-			list.addClass("is-drop-root");
+			(event.currentTarget === empty ? empty : list)?.addClass("is-drop-root");
 			return;
 		}
-		if (handlers.isForbidden(draggedId, id)) return;
+		if (external) {
+			if (handlers.canDropOn(id)) row.addClass("is-drop-target");
+			else if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+			return;
+		}
+		if (!draggedId || handlers.isForbidden(draggedId, id)) return;
 
 		const rect = row.getBoundingClientRect();
 		const ratio = rect.height === 0 ? 0.5 : (event.clientY - rect.top) / rect.height;
 		if (ratio < EDGE_RATIO) row.addClass("is-drop-before");
 		else if (ratio > 1 - EDGE_RATIO) row.addClass("is-drop-after");
-		else row.addClass("is-drop-target");
+		else if (handlers.canDropOn(id)) row.addClass("is-drop-target");
+		else if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
 	};
 
 	const onDrop = (event: DragEvent): void => {
-		if (!draggedId) return;
+		const transfer = event.dataTransfer;
+		const external = transfer && hasFiles(event);
+		if (!external && !draggedId) return;
 		event.preventDefault();
 		const dragged = draggedId;
 		const row = (event.target as HTMLElement | null)?.closest<HTMLElement>(".sp-row");
@@ -77,12 +93,26 @@ export function createDragController(handlers: DragHandlers): DragController {
 		const mode = !row || !id ? "root" : row.hasClass("is-drop-before") ? "before" : row.hasClass("is-drop-after") ? "after" : "on";
 		draggedId = null;
 		clearMarks();
+		if (external) {
+			event.stopPropagation();
+			if (id && !handlers.canDropOn(id)) return;
+			const items = Array.from(transfer.items).filter((item) => item.kind === "file");
+			const files = items.length
+				? items.map((item) => item.webkitGetAsEntry?.()?.isDirectory ? null : item.getAsFile())
+					.filter((file): file is File => file !== null)
+				: Array.from(transfer.files);
+			handlers.onDropFiles(id ?? null, files, items.length ? items.length - files.length : 0);
+			return;
+		}
+		if (!dragged) return;
 		if (mode === "root" || !id) {
 			handlers.onDropRoot(dragged);
 			return;
 		}
 		if (id === dragged || handlers.isForbidden(dragged, id)) return;
-		if (mode === "on") handlers.onDropOn(dragged, id);
+		if (mode === "on") {
+			if (handlers.canDropOn(id)) handlers.onDropOn(dragged, id);
+		}
 		else handlers.onDropBetween(dragged, id, mode);
 	};
 
@@ -93,23 +123,35 @@ export function createDragController(handlers: DragHandlers): DragController {
 
 	const onDragLeave = (event: DragEvent): void => {
 		// 只在真正离开列表时清标记，否则跨行会一路闪。
-		if (list && !list.contains(event.relatedTarget as Node | null)) clearMarks();
+		const next = event.relatedTarget as Node | null;
+		if (!list?.contains(next) && !empty?.contains(next)) clearMarks();
 	};
 
 	return {
-		attach(element: HTMLElement): void {
+		attach(element: HTMLElement, emptyElement: HTMLElement): void {
 			list = element;
+			empty = emptyElement;
 			if (!Platform.isDesktopApp) return;
 			element.addEventListener("dragstart", onDragStart);
-			element.addEventListener("dragover", onDragOver);
-			element.addEventListener("drop", onDrop);
 			element.addEventListener("dragend", onDragEnd);
-			element.addEventListener("dragleave", onDragLeave);
+			for (const surface of [element, emptyElement]) {
+				surface.addEventListener("dragover", onDragOver, true);
+				surface.addEventListener("drop", onDrop, true);
+				surface.addEventListener("dragleave", onDragLeave);
+			}
 		},
 		reset: onDragEnd,
 		destroy(): void {
 			onDragEnd();
+			list?.removeEventListener("dragstart", onDragStart);
+			list?.removeEventListener("dragend", onDragEnd);
+			for (const surface of [list, empty]) {
+				surface?.removeEventListener("dragover", onDragOver, true);
+				surface?.removeEventListener("drop", onDrop, true);
+				surface?.removeEventListener("dragleave", onDragLeave);
+			}
 			list = null;
+			empty = null;
 		},
 	};
 }

@@ -87,6 +87,9 @@ class ReadOnlyFsAdapter implements VaultAdapter {
 	async createFile(): Promise<void> {
 		throw new Error("只读冒烟不许写库");
 	}
+	async createBinary(): Promise<void> {
+		throw new Error("只读冒烟不许写库");
+	}
 	async renameFolder(): Promise<void> {
 		throw new Error("只读冒烟不许写库");
 	}

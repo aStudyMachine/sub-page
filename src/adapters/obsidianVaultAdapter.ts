@@ -148,6 +148,12 @@ export class ObsidianVaultAdapter implements VaultAdapter {
 		await this.app.vault.create(normalized, content);
 	}
 
+	async createBinary(path: string, content: ArrayBuffer): Promise<void> {
+		const target = normalizePath(path);
+		if (await this.app.vault.adapter.exists(target)) throw new Error(`文件已存在：${target}`);
+		await this.app.vault.createBinary(target, content);
+	}
+
 	async renameFolder(from: string, to: string): Promise<void> {
 		const target = this.app.vault.getAbstractFileByPath(normalizePath(from));
 		if (!(target instanceof TFolder)) throw new Error(`目录不存在：${from}`);

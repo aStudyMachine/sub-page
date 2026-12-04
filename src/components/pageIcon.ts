@@ -2,11 +2,12 @@ import { setIcon } from "obsidian";
 import { PageMetadata } from "../models/pageMetadata";
 import { NodeKind } from "../models/pageNode";
 
-/** 使用宿主图标，靠叠页、目录和单页的轮廓区分三种节点。 */
+/** 使用宿主图标区分四种节点。 */
 const DEFAULT_ICON: Record<NodeKind, string> = {
 	parent: "files",
 	group: "folder",
 	leaf: "file",
+	attachment: "paperclip",
 };
 
 const LUCIDE_PREFIX = "lucide:";

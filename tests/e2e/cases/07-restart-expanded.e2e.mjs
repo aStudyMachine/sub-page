@@ -19,7 +19,7 @@ function readDataExpanded(vault) {
 
 export async function run(ctx) {
   const view = tree(ctx.page);
-  await view.waitCount(11);
+  await view.waitCount(12);
 
   const before = sorted(await view.expanded());
   const titlesBefore = await view.titles();
@@ -30,7 +30,7 @@ export async function run(ctx) {
   await ctx.restart();
 
   const viewAfter = tree(ctx.page);
-  await viewAfter.waitCount(11);
+  await viewAfter.waitCount(titlesBefore.length);
 
   const after = sorted(await viewAfter.expanded());
   const dataAfter = readDataExpanded(ctx.vault);

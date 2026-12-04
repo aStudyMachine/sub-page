@@ -30,7 +30,7 @@ describe("结构检查规则", () => {
 		expect(report.orphans).toEqual([]);
 		expect(report.conflicts).toEqual([]);
 		expect(report.deep).toEqual([]);
-		expect(report.groups.length).toBe(3);
+		expect(report.groups.length).toBe(4);
 	});
 
 	it("顺序文件里指向已删除页面的条目被报为孤立", async () => {
@@ -54,7 +54,7 @@ describe("结构检查规则", () => {
 	it("分组目录单独成节，不算问题", async () => {
 		const index = await indexOf(sampleVault());
 		const report = collectStructureIssues(inputFrom(index));
-		expect(report.groups.map((node) => node.folderPath).sort()).toEqual(["Java", "Java/jvm", "Java/并发"].sort());
+		expect(report.groups.map((node) => node.folderPath).sort()).toEqual(["Java", "Java/jvm", "Java/并发", "_assets"].sort());
 		expect(isEmptyReport(report)).toBe(false);
 	});
 

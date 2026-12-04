@@ -2,7 +2,7 @@
 
 用 Chrome DevTools Protocol 驱动真实 Obsidian（Electron），把 `CONTRIBUTING.md` 的手动验收清单变成可重复执行的断言。
 
-状态：Phase A（可行性验证）与 Phase B（`tests/e2e/` 框架 + `npm run test:e2e`）均已完成。当前有 11 条场景用例，见 §8。
+状态：Phase A（可行性验证）与 Phase B（`tests/e2e/` 框架 + `npm run test:e2e`）均已完成。当前有 12 条场景用例，见 §8。
 
 ## 1. 可行性结论
 
@@ -138,7 +138,7 @@ setTimeout(() => require('electron').remote.app.quit(), 50);
 
 | 清单条目 | 结论 | 依据 |
 | --- | --- | --- |
-| 1–3 树结构与计数、图标、分组判定 | 已验证 | 一次读取 11 行的 `data-id` / `badge` / `is-parent` / `is-group` / `--sp-depth`，结果与「期望的树」逐项吻合；`_assets` 不出现 |
+| 1–3 树结构与计数、图标、分组判定 | 已验证 | 读取各行的 `data-id` / `badge` / `is-parent` / `is-group` / `--sp-depth`，与期望的树逐项核对 |
 | 4 打开页面、高亮跟随 | 已验证 | 点 `需求` 后 `getActiveFile()` 为 `项目A/需求.md`，`.sp-row.is-current` 同步 |
 | 5 卡片视图 | 已验证 | 切阅读视图后读到 `.sp-block-cards`、「2 个子页面」、`设计` 无描述 / `需求` 带描述 |
 | 6 列表视图与顺序 | 已验证 | `.sp-block-list` 下 `常见问题` 在 `快速开始` 之前 |
@@ -202,7 +202,7 @@ npm run test:e2e:strict   # 不可用时以 1 退出；发版前用这个
 
 | 用例 | 清单条目 | 断言落点 |
 | --- | --- | --- |
-| `01-tree` 树结构与计数 | 1–3 | 11 行的顺序、缩进、计数、父页面/分组判定，`_assets` 不出现 |
+| `01-tree` 树结构与计数 | 1–3 | 12 行的顺序、缩进、计数、父页面/分组判定，包含 `_assets` |
 | `02-open-highlight` 打开并高亮 | 4 | `getActiveFile()`、`.is-current`、展开分组不抢高亮 |
 | `03-card-view` 卡片视图 | 5 | `.sp-block-cards`、2 张卡片、描述有无 |
 | `04-search` 搜索命中 | 9 | 高亮、Tab 与方向键聚焦命中行、Enter/F2/Delete 指向同一命中项、Esc 清空、无结果时无可操作行 |
@@ -213,10 +213,13 @@ npm run test:e2e:strict   # 不可用时以 1 退出；发版前用这个
 | `09-block-sort` 正文块排序 | 6 | 自然名称、手动顺序、保存笔记后的修改时间顺序 |
 | `10-drag-between` 跨目录拖放 | 19 | 合成拖放事件验证文件移动、侧栏行位置以及 `order.json` |
 | `11-delete-preference` 删除遵循宿主偏好 | 24 | 真机通过侧栏删除，分别验证库内回收站与永久删除 |
+| `12-import-files` 外部文件入库与拖放导入 | 25、桌面文件导入 | 磁盘新增、混合拖入、四类落点、重名编号、字节保留和附件操作 |
 
 `07` 会在自己的临时库里退出再重启，不需要额外准备。
 
 ### 实现要点
+
+- **外部文件拖放使用 Chromium 的文件负载**。用 `Input.dispatchDragEvent` 依次发送 `dragEnter`、`dragOver`、`drop`，在 `data.files` 传入库外临时文件的绝对路径，检查目标行和写入字节。测试直接写入库目录时，等待宿主的文件事件刷新插件索引。[外部文件导入用例](../tests/e2e/cases/12-import-files.e2e.mjs)
 
 - **每个用例一份临时库 + 独立实例**，跑完 `app.quit()` 并删除目录。库从 `test-vault/sandbox` 复制，复制后把根目录的 `main.js` / `styles.css` / `manifest.json` 覆盖进插件目录，确保测的是当前构建而不是 sandbox 里可能过期的产物。
 - **默认每次新建 profile**，靠点一次信任弹窗放行（约 0.3 s）。实测复用预置信任的 profile 时，Obsidian 会在启动阶段自动加载失败并弹「插件加载失败」，需要再显式 `enablePlugin` 一次；全新 profile 走的是首启路径，更干净。

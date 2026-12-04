@@ -18,6 +18,8 @@ export interface NameCheck {
 const ILLEGAL_CHARS = /[\\/:*?"<>|]/;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const MAX_LENGTH = 100;
+const MAX_FILE_NAME_BYTES = 255;
+const fileNameEncoder = new TextEncoder();
 
 function illegalCharacter(name: string): string | undefined {
 	for (const character of name) {
@@ -54,4 +56,19 @@ export function checkName(rawName: string): NameCheck {
 /** 扫描时对已有文件名的宽松判定：只挡真正会破坏路径的名字。 */
 export function isScannableName(name: string): boolean {
 	return name.length > 0 && illegalCharacter(name) === undefined && name !== "." && name !== "..";
+}
+
+export function isImportableFileName(name: string): boolean {
+	return isScannableName(name) && name === name.trim() && !/^[.]|[.]$/.test(name) &&
+		!RESERVED.test(name.split(".")[0]!.trimEnd()) &&
+		fileNameEncoder.encode(name).length <= MAX_FILE_NAME_BYTES;
+}
+
+export function numberedFileName(stem: string, extension: string, number: number): string {
+	const suffix = ` ${number}${extension}`;
+	const characters = Array.from(stem);
+	while (characters.length && fileNameEncoder.encode(characters.join("") + suffix).length > MAX_FILE_NAME_BYTES) {
+		characters.pop();
+	}
+	return characters.join("").trimEnd() + suffix;
 }

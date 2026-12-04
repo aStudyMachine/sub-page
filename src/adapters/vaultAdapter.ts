@@ -57,6 +57,7 @@ export interface VaultAdapter {
 	ensureConfigFolders(path: string): Promise<void>;
 	createFolder(path: string): Promise<void>;
 	createFile(path: string, content: string): Promise<void>;
+	createBinary(path: string, content: ArrayBuffer): Promise<void>;
 	/** 重命名目录（不承担链接维护）。 */
 	renameFolder(from: string, to: string): Promise<void>;
 	/** 重命名文件，宿主负责更新指向它的链接。 */

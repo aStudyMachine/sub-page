@@ -46,6 +46,11 @@ export function isMarkdownFile(name: string): boolean {
 	return /\.md$/i.test(name);
 }
 
+export function fileExtension(name: string): string {
+	const dot = name.lastIndexOf(".");
+	return dot > 0 ? name.slice(dot) : "";
+}
+
 export function equalsPath(a: string, b: string): boolean {
 	return normalizePath(a).toLowerCase() === normalizePath(b).toLowerCase();
 }

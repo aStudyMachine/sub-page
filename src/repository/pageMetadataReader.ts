@@ -1,6 +1,6 @@
 import { VaultAdapter } from "../adapters/vaultAdapter";
 import { PageMetadata, EMPTY_METADATA, metadataFromFrontMatter } from "../models/pageMetadata";
-import { PageNode } from "../models/pageNode";
+import { isPageNode, PageNode } from "../models/pageNode";
 import { isSameOrDescendantPath } from "../utils/pathUtils";
 
 /**
@@ -29,7 +29,7 @@ export class PageMetadataReader {
 	}
 
 	async read(node: PageNode): Promise<PageMetadata> {
-		if (!node.filePath) return EMPTY_METADATA;
+		if (!isPageNode(node) || !node.filePath) return EMPTY_METADATA;
 		const key = node.filePath;
 		const cached = this.cache.get(key);
 		if (cached) return cached;

@@ -4,11 +4,10 @@ import { PageIndex } from "../../src/repository/pageIndex";
 import { scan } from "../../src/repository/pageScanner";
 import { sampleVault } from "../fixtures/fakeVault";
 
-async function snapshot() {
+async function snapshot(excludedFolders: string[] = []) {
 	const vault = sampleVault();
-	await scan(vault, "", {});
 	const index = new PageIndex();
-	index.replace(await scan(vault, "", {}));
+	index.replace(await scan(vault, "", { excludedFolders }));
 	return index.current;
 }
 
@@ -26,7 +25,7 @@ describe("诊断信息", () => {
 				showEmptyFolders: false,
 				excludedFolders: ["_assets"],
 			},
-			snapshot: await snapshot(),
+			snapshot: await snapshot(["_assets"]),
 			order: { "": ["首页.md"] },
 			orderProblem: null,
 			expandedCount: 3,

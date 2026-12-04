@@ -16,7 +16,7 @@ import { basename, dirname, isMarkdownFile, joinPath, normalizePath } from "../.
  */
 export class FakeVault implements VaultAdapter {
 	private folders = new Set<string>([""]);
-	private files = new Map<string, { content: string; mtime: number; ctime: number }>();
+	private files = new Map<string, { content: string | ArrayBuffer; mtime: number; ctime: number }>();
 	private handler: ((event: VaultEvent) => void) | null = null;
 	private clock = 1_700_000_000_000;
 
@@ -95,7 +95,8 @@ export class FakeVault implements VaultAdapter {
 	}
 
 	async readText(path: string): Promise<string | null> {
-		return this.files.get(normalizePath(path))?.content ?? null;
+		const content = this.files.get(normalizePath(path))?.content;
+		return content instanceof ArrayBuffer ? new TextDecoder().decode(content) : content ?? null;
 	}
 
 	async writeText(path: string, content: string): Promise<void> {
@@ -122,13 +123,17 @@ export class FakeVault implements VaultAdapter {
 		this.emit({ kind: "create", path: normalized });
 	}
 
-	async createFile(path: string, content: string): Promise<void> {
+	async createFile(path: string, content: string | ArrayBuffer): Promise<void> {
 		const normalized = normalizePath(path);
-		if (this.files.has(normalized)) throw new Error(`文件已存在：${normalized}`);
+		if (this.files.has(normalized) || this.folders.has(normalized)) throw new Error(`文件已存在：${normalized}`);
 		this.ensureFolder(dirname(normalized));
 		const time = this.tick();
 		this.files.set(normalized, { content, mtime: time, ctime: time });
 		this.emit({ kind: "create", path: normalized });
+	}
+
+	async createBinary(path: string, content: ArrayBuffer): Promise<void> {
+		await this.createFile(path, content);
 	}
 
 	async renameFolder(from: string, to: string): Promise<void> {
@@ -178,8 +183,8 @@ export class FakeVault implements VaultAdapter {
 	}
 
 	async readFrontMatter(path: string): Promise<Record<string, unknown> | null> {
-		const content = this.files.get(normalizePath(path))?.content;
-		if (content === undefined) return null;
+		const content = await this.readText(path);
+		if (content === null) return null;
 		return parseFrontMatter(content).data;
 	}
 
@@ -187,7 +192,7 @@ export class FakeVault implements VaultAdapter {
 		const normalized = normalizePath(path);
 		const meta = this.files.get(normalized);
 		if (!meta) throw new Error(`文件不存在：${normalized}`);
-		const parsed = parseFrontMatter(meta.content);
+		const parsed = parseFrontMatter((await this.readText(path)) ?? "");
 		const data = { ...parsed.data };
 		mutate(data);
 		const body = parsed.body;
@@ -216,7 +221,13 @@ export class FakeVault implements VaultAdapter {
 	}
 
 	content(path: string): string | undefined {
-		return this.files.get(normalizePath(path))?.content;
+		const content = this.files.get(normalizePath(path))?.content;
+		return content instanceof ArrayBuffer ? new TextDecoder().decode(content) : content;
+	}
+
+	bytes(path: string): Uint8Array | undefined {
+		const content = this.files.get(normalizePath(path))?.content;
+		return content instanceof ArrayBuffer ? new Uint8Array(content) : undefined;
 	}
 
 	/** 清掉已排队的事件处理器，避免无关测试互相干扰。 */
