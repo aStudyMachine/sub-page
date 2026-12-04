@@ -11,11 +11,11 @@ description: 准备或发布 Sub Page 的 GitHub Release，处理首次上架、
 
 1. 从同步后的 `dev` 准备候选。用 GitHub 当前正式 Release 的标签确认基线，对照标签和候选的树计算未发布变更。运行 `npm run bump -- <x.y.z>`，按 [Release 说明格式](../../../CONTRIBUTING.md#release-说明的统一格式) 更新变更记录和版本说明。
 2. 依次运行 `npm ci`、`npm run release:check`、`npm test`、`npm run build`、`npm run test:e2e:strict`。`release:check` 和 GitHub 发布工作流共用，核对版本字段和本地审阅守卫。严格 e2e 需要本机 Obsidian 与 `test-vault/sandbox`。确实不具备自动化环境时，按手动清单全量验收并记录 e2e 未执行的原因。按 [手动验收清单](../../../CONTRIBUTING.md#手动验收清单) 核对变更涉及且自动化尚未覆盖的场景。涉及安装、设置或持久化时，在隔离库用候选产物验证全新安装或上版升级。部署见 [部署 Skill](../sub-page-vault-deploy/SKILL.md)。
-3. **预审门禁**。已有社区条目时，把已验收的候选推到独立分支，使用门户 **Review branch** 审查候选 SHA。等对应报告达到 `Completed` 且零 Error，记录 SHA 与保留 Warning 的理由，再合入 `main`。候选有改动时重新预审。评审不可用时先排查登录态与队列状态，门禁仍未通过则停在合并前。首发直接进入 GitHub Release 阶段。见 [社区发布手册](../../../docs/obsidian-community-release.md#门户评审)。
+3. **预审门禁**。已有社区条目时，把已验收的候选推到 `dev`。用户明确要求使用工作分支时，推到指定分支。使用门户 **Review branch** 提交该候选的完整 SHA。等对应报告达到 `Completed` 且零 Error，记录 SHA 与保留 Warning 的理由，再合入 `main`。候选内容有改动时用新 SHA 重新预审。评审不可用时先排查登录态与队列状态，门禁仍未通过则停在合并前。首发直接进入 GitHub Release 阶段。见 [社区发布手册](../../../docs/obsidian-community-release.md#门户评审)。
 
 ## GitHub Release
 
-1. 已有条目先确认候选预审已通过。将候选合入 `dev`，然后合入并推送 `main`。核对 `main` 的树与验收候选相同，在 `main` 手动运行 Release 工作流的 `dry_run=true`。记录运行链接、提交 SHA、各资产校验和与 `checksums_digest`。用同一 SHA 的干净源码构建并运行 `node scripts/release-checksums.mjs` 比对。构建输入与运行时差异的排查见 [构建证明](../../../docs/obsidian-community-release.md#构建证明)。
+1. 已有条目先确认候选预审已通过。候选在工作分支时先合入 `dev`，再将验收通过的内容合入 `main`。用 `git rev-parse "<候选 SHA>^{tree}" 'main^{tree}'` 核对两个树 ID 相同后再推送 `main`。在 `main` 手动运行 Release 工作流的 `dry_run=true`。核对运行的提交 SHA，记录运行链接、各资产校验和与 `checksums_digest`。用同一 SHA 的干净源码构建，运行 `node scripts/release-checksums.mjs . <checksums_digest>` 自动比对。构建输入与运行时差异的排查见 [构建证明](../../../docs/obsidian-community-release.md#构建证明)。
 2. 给该 SHA 创建并推送精确的 `x.y.z` 标签。从同一 SHA 运行 `dry_run=false`，传入上一步的 `expected_checksums_digest`。工作流会核对 tag 指向和资产校验和。若 `main` 或候选已变化，重新核对差异并跑 dry run。
 3. 下载三项独立资产，运行 `node scripts/release-checksums.mjs <下载目录> <checksums_digest>`。逐个核验构建证明，命令见 [构建证明](../../../docs/obsidian-community-release.md#构建证明)。
 

@@ -14,6 +14,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { deployArtifacts } from "./deploy-artifacts.mjs";
+import { PLUGIN_ARTIFACTS } from "./plugin-artifacts.mjs";
 import {
 	listVaultNames,
 	looksLikePath,
@@ -23,7 +24,6 @@ import {
 	vaultNameFromPath,
 } from "./resolve-vault.mjs";
 
-const ARTIFACTS = ["main.js", "manifest.json", "styles.css"];
 const PLUGIN_ID = "sub-page";
 const BACKUP_ROOT = path.resolve(".agents", "deploy-backups");
 
@@ -142,7 +142,7 @@ if (!cssOnly && !flags.has("--no-check")) {
 	npmRun("build");
 }
 
-const artifacts = cssOnly ? ["styles.css"] : ARTIFACTS;
+const artifacts = cssOnly ? ["styles.css"] : PLUGIN_ARTIFACTS;
 for (const file of artifacts) {
 	if (!existsSync(file)) {
 		die(`找不到产物 "${file}"，先跑 npm run build（或去掉 --no-check）。`);

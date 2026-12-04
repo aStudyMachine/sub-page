@@ -64,7 +64,7 @@
 
 **现象**：改了几处 `.split("/").pop()` 之后，带空格与中文的页面开始出现「找不到页面」。
 **根因**：业务模块各自拼路径，分隔符、`.md` 大小写、首尾斜杠的处理各不相同。
-**对策**：`pathUtils` 提供 `joinPath/dirname/basename/stripExtension`，`pageId` 提供相对/绝对换算；业务里只允许调它们。
+**对策**：通过 `pathUtils` 处理路径分段和拼接，扫描及文件操作统一调用 `toPageId` 换算页面根下的 ID。节点类型和显示名取自 `PageNode`。见 [页面 ID 决策](adr/0002-path-encoded-page-id.md)。
 
 ### 2.10 侧栏留白要同时核对宿主视图和树节点深度
 
@@ -146,8 +146,6 @@ Obsidian 1.15.1 的 FileManager.trashFile() 在系统回收失败时返回 false
 3. **渲染/纯函数不得写持久化状态**：这是一条架构不变量，评审时对 render/纯函数里的写盘调用要直接判为可疑。
 4. 定位手法：状态尚未就绪的时序 bug 靠静态推理反复猜很慢；临时把调用栈 + 关键状态写进 data.json 再读回，一次重启就能锁定调用链（用完即移除）。
 
-spec:198「布局就绪后扫描」与 main.ts 在 onload 首扫的偏差仍在，但与本 bug 无关。
-
 ### 2.24 门户「检查新版本」的结果不在回执页
 
 **现象**：点 **Check for new releases** 后页面一直显示「A scan has been queued.」，反复刷新或再点按钮都不出结果，看起来像卡住。
@@ -170,7 +168,7 @@ spec:198「布局就绪后扫描」与 main.ts 在 onload 首扫的偏差仍在�
 
 **根因**：把「按受影响范围放行 UI 验收」扩大成了「预审也可以省」。预审是候选合入 `main` 之前唯一能拦下 Error 的环节；正式评审一旦 Error，同版本不能重发，只能升 `0.1.x+1`。
 
-**对策**：按[门户评审门禁](obsidian-community-release.md#门户评审)操作。候选分支零 Error 后才能合入 `main`，正式评审时确认 Build verification。0.1.3 的候选预审报告只包含源代码和依赖扫描。
+**对策**：按[门户评审门禁](obsidian-community-release.md#门户评审)操作。用已推送的完整候选 SHA 预审，候选报告 `Completed` 且零 Error 后才能合入 `main`。0.1.3 的候选预审只包含源代码和依赖扫描，Build verification 在正式评审中核对。0.2.0 使用 `dev` 上的候选 SHA 通过预审。
 
 **沉淀经验**：时间紧时可省的只有手动 UI 清单里与改动无关的条目；预审、构建证明核验、校验和比对不在可省范围。这条已写进 `AGENTS.md` 硬约束与发布 Skill。
 
@@ -221,3 +219,11 @@ spec:198「布局就绪后扫描」与 main.ts 在 onload 首扫的偏差仍在�
 **根因**：全树 `listEl.empty()` 重建时，新 DOM 节点一出生就是目标态，缺少前态到后态切换，CSS `transition` 与高度滑入均不会触发；Web Animations 使用 `fill: "forwards"` 后，动画完成仍会锁死 `height` / `minHeight`。
 
 **对策**：非搜索模式下用 `.sp-item`（`.sp-row` + `.sp-children`）组织分支，点击或 `←`/`→` 展开折叠时原位切换父 `.sp-row` 与 `.sp-twisty`；通过 `BranchAnimator` 对齐原生文件树参数（`100ms`，展开 `cubic-bezier(0.3, 0.2, 0.5, 1)`、折叠 `cubic-bezier(0.02, 0.01, 0.47, 1)`）驱动 `.sp-children` 高度过渡，展开 `finished` 后 `cancel()` 动画以释放内联高度锁，折叠则到完成后再 `remove()`，并处理连击中断衔接与 `prefers-reduced-motion`。见 [分支过渡动画](../src/views/branchTransition.ts) 与 [侧栏视图测试](../tests/unit/pageTreeView.test.ts)。
+
+### 2.33 磁盘新增与侧栏拖入要分别验收
+
+磁盘已有文件但侧栏没有节点时，沿磁盘路径、宿主识别、页面根与排除设置、索引节点、可见树行依次定位。直接写隔离库目录验证宿主事件触发刷新。另把库外文件交给 Chromium 的 `data.files`，验证拖入落点、重名处理和写入字节。点击附件后分别等待宿主活动文件和侧栏 `.is-current`，两者更新时点可能不同。见 [验收手册](ui-cdp-harness.md#实现要点) 和 [外部文件用例](../tests/e2e/cases/12-import-files.e2e.mjs)。
+
+### 2.34 加入附件后要复查同名判定和删除默认值
+
+页面标题 `report.pdf` 对应 `report.pdf.md`，可以与附件 `report.pdf` 并存。导入时按实际目标路径检查冲突，配对条件按 [页面模型](adr/0001-page-model-paired-leaf-group.md) 判断。删除确认框里新增附件计数后，仍按子页面数量决定是否默认勾选整目录删除。只有附件的父页面默认只删配对笔记，主动选择整目录删除会连同隐藏和未索引的文件一起处理。见 [页面操作测试](../tests/unit/pageOperationService.test.ts) 和 [删除回归用例](../tests/e2e/cases/12-import-files.e2e.mjs)。

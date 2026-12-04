@@ -7,7 +7,7 @@
 | 场景 | 入口 | 核对内容 |
 | --- | --- | --- |
 | 首次上架 | 公开 GitHub Release 后，在开发者门户关联 GitHub，再用 **New plugin** 提交仓库 | 默认分支 manifest、对应的精确 `x.y.z` 标签和三个独立资产。正式报告通过后在门户点击 **Publish** |
-| 已有条目预审（发版硬门禁） | 条目管理中的 **Review branch** | 候选分支对应的 SHA，等待报告 `Completed` 且零 Error；未出报告或仍有 Error 不得合 `main` |
+| 已有条目预审（发版硬门禁） | 条目管理中的 **Review branch** | 输入已推送的候选提交完整 SHA。等待该 SHA 的报告达到 `Completed` 且零 Error 后再合入 `main` |
 | 已有条目发正式版 | 条目管理中的 **Check for new releases** | 目标版本正式报告 `Completed`、零 Error、Build verification Pass |
 
 **Review branch** 扫描候选 SHA 的源代码和依赖。**Build verification** 在正式评审中重建源码并比对 GitHub Release 资产。打标签前，用同一 SHA 的干净构建与 GitHub dry run 核对三个资产的校验和。 [条目管理指南](https://docs.obsidian.md/community-directory/manage-entry)
@@ -45,3 +45,4 @@ gh attestation verify "FILE" --repo aStudyMachine/sub-page \
 | 0.1.2 | 正式评审零 Error，保留 2 Warning、1 Recommendation（剪贴板访问），Build verification Pass（main.js 字节级复现）。验证三个独立资产及构建证明。[GitHub Release](https://github.com/aStudyMachine/sub-page/releases/tag/0.1.2) |
 | 0.1.3 | `c307fe7` 预审及 `7d7c4e8` 正式评审均零 Error。正式报告有 3 Warning、1 Recommendation，Build verification Pass。第三条 Warning 指向从依赖对象取出的翻译回调，调用方传入箭头函数，保留了插件实例的绑定。三个发布资产的校验和与 dry run 一致，构建证明均通过。Obsidian 1.15.0 隔离库通过社区目录搜索、安装和启用，以及宿主安装器从 0.1.2 升级并保留插件数据。[GitHub Release](https://github.com/aStudyMachine/sub-page/releases/tag/0.1.3) |
 | 0.1.4 | 候选 `c5cec258e1e279f423b464f41b1fb02531c6049f` 预审与 `14b81929883942147825a38867bc5776fc552f75` 正式评审均为 `Completed`、零 Error。正式报告保留 1 Warning（自动清理空目录使用库内回收站）和 1 Recommendation（用户触发的剪贴板写入），Build verification Pass（`main.js` 字节级复现）。三个发布资产与干净构建及 dry run 校验和一致，构建证明均通过。Obsidian 1.15.0 两个隔离库分别通过社区目录搜索、全新安装和启用，以及从 0.1.3 通过目录更新并保留设置、手动排序和展开状态。[GitHub Release](https://github.com/aStudyMachine/sub-page/releases/tag/0.1.4) · [Dry run](https://github.com/aStudyMachine/sub-page/actions/runs/46349493941) · [正式构建](https://github.com/aStudyMachine/sub-page/actions/runs/46349596587) |
+| 0.2.0 | 使用 `dev` 上的候选 SHA `46b587b8f8dc7dc44be6aee7951ac6f5fa3050f1` 预审，正式评审对应 `1e476943929a4d43c8ef15887513f70f586e890e`。两份报告均为 `Completed`、零 Error，保留 2 Warning（自动清理空目录使用库内回收站、文件名校验有冗余的类型断言）。正式报告另有 1 Recommendation（用户触发的剪贴板写入），Build verification Pass，`main.js` 字节级复现。三个发布资产均与本机和 dry run 校验和一致，构建证明均通过。Obsidian 1.15.0 在两个隔离库通过社区目录搜索、全新安装和启用，以及从 0.1.4 更新并保留设置、手动排序和展开状态。[GitHub Release](https://github.com/aStudyMachine/sub-page/releases/tag/0.2.0) · [Dry run](https://github.com/aStudyMachine/sub-page/actions/runs/47396593938) · [正式构建](https://github.com/aStudyMachine/sub-page/actions/runs/47396782977) |

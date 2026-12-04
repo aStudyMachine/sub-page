@@ -1,5 +1,5 @@
 import { FolderListing, VaultAdapter } from "../adapters/vaultAdapter";
-import { PageId } from "../models/pageId";
+import { PageId, toPageId } from "../models/pageId";
 import { EMPTY_METADATA } from "../models/pageMetadata";
 import { isPageNode, NodeKind, PageNode, PageTreeSnapshot, ScanWarning } from "../models/pageNode";
 import { OrderMap, orderChildren } from "../models/pageOrder";
@@ -53,11 +53,6 @@ export async function scan(adapter: VaultAdapter, pageRoot: string, options: Sca
 	const warnings: ScanWarning[] = [];
 	const nodes = new Map<PageId, PageNode>();
 
-	const relOf = (absolutePath: string): string => {
-		if (root === "") return normalizePath(absolutePath);
-		return normalizePath(absolutePath).slice(root.length + 1);
-	};
-
 	const visitFolder = async (
 		folderPath: string,
 		depth: number,
@@ -86,7 +81,7 @@ export async function scan(adapter: VaultAdapter, pageRoot: string, options: Sca
 			if (!isVisibleFile(file.name) || file === selfFile) continue;
 			const markdown = isMarkdownFile(file.name);
 			children.push({
-				id: relOf(file.path) as PageId,
+				id: toPageId(file.path, root),
 				kind: markdown ? "leaf" : "attachment",
 				title: markdown ? stripExtension(file.name) : file.name,
 				key: file.name,
@@ -109,7 +104,7 @@ export async function scan(adapter: VaultAdapter, pageRoot: string, options: Sca
 				children.push(sub.self);
 			} else if (sub.children.length > 0 || options.showEmptyFolders) {
 				children.push({
-					id: relOf(folder.path) as PageId,
+					id: toPageId(folder.path, root),
 					kind: "group",
 					title: folder.name,
 					key: folder.name,
@@ -124,7 +119,7 @@ export async function scan(adapter: VaultAdapter, pageRoot: string, options: Sca
 
 		const self: TempNode | null = selfFile
 			? {
-					id: relOf(folderPath) as PageId,
+					id: toPageId(folderPath, root),
 					kind: "parent",
 					title: folderName,
 					key: folderName,

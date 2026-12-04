@@ -1,10 +1,10 @@
 import { join } from "node:path";
+import { PLUGIN_ARTIFACTS } from "./plugin-artifacts.mjs";
 import { sha256, sha256File } from "./sha256.mjs";
 
 const [directory = ".", expectedDigest] = process.argv.slice(2);
-const assets = ["main.js", "manifest.json", "styles.css"];
 // 保留 Linux sha256sum 清单的顺序、两个分隔空格和末尾 LF。
-const checksums = assets.map((name) => `${sha256File(join(directory, name))}  ${name}\n`).join("");
+const checksums = PLUGIN_ARTIFACTS.map((name) => `${sha256File(join(directory, name))}  ${name}\n`).join("");
 const digest = sha256(checksums);
 
 process.stdout.write(checksums);

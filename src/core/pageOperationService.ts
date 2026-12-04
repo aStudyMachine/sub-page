@@ -1,5 +1,5 @@
 import { VaultAdapter } from "../adapters/vaultAdapter";
-import { childIdOf, PageId } from "../models/pageId";
+import { childIdOf, PageId, toPageId } from "../models/pageId";
 import { isFolderNode, isPageNode, PageNode } from "../models/pageNode";
 import { PageOrderStore } from "../repository/pageOrderStore";
 import { DEFAULT_MAX_DEPTH, isExcludedFolder } from "../repository/pageScanner";
@@ -190,7 +190,7 @@ export class PageOperationService {
 	private async writePage(parentFolder: string, title: string, options: CreateOptions): Promise<PageId> {
 		const filePath = joinPath(parentFolder, title + ".md");
 		await this.adapter.createFile(filePath, renderTemplate(options.template, title));
-		return this.relativeId(filePath) as PageId;
+		return toPageId(filePath, this.deps.getPageRoot());
 	}
 
 	// ---------------------------------------------------------------- 外部文件导入
@@ -297,7 +297,7 @@ export class PageOperationService {
 			} catch (error) {
 				return fail("io-error", `重命名失败：${messageOf(error)}`);
 			}
-			return this.afterFileChange(this.relativeId(to) as PageId,
+			return this.afterFileChange(toPageId(to, this.deps.getPageRoot()),
 				() => this.order.renameKey(scopeOfNode(node), basename(from), basename(to)));
 		}
 
@@ -338,7 +338,7 @@ export class PageOperationService {
 	}
 
 	private finishFolderRename(node: PageNode, to: string, title: string): Promise<OpResult<PageId>> {
-		const id = this.relativeId(to) as PageId;
+		const id = toPageId(to, this.deps.getPageRoot());
 		return this.afterFileChange(id, () => this.saveFolderChange(node.id, id,
 			() => this.order.renameKey(scopeOfNode(node), childKey(node), title, { from: node.id, to: id })));
 	}
@@ -426,7 +426,7 @@ export class PageOperationService {
 		const to = joinPath(folder, basename(from));
 		if (isFolderNode(node)) await this.adapter.renameFolder(from, to);
 		else await this.adapter.renameFile(from, to);
-		return this.relativeId(to) as PageId;
+		return toPageId(to, this.deps.getPageRoot());
 	}
 
 	private recordMove(node: PageNode, scope: string, resultId: PageId, destinationKeys?: string[], pairedLeaf?: PageNode): Promise<void> {
@@ -504,7 +504,7 @@ export class PageOperationService {
 			return fail("io-error", `创建页面失败：${messageOf(error)}`);
 		}
 		await this.deps.refresh();
-		return ok(this.relativeId(node.folderPath) as PageId);
+		return ok(toPageId(node.folderPath, this.deps.getPageRoot()));
 	}
 
 	/** 首次添加子页面时一并配对，写入或移动失败时恢复原笔记。 */
@@ -541,7 +541,7 @@ export class PageOperationService {
 			}
 
 			let paired = false;
-			const parentId = this.relativeId(folder) as PageId;
+			const parentId = toPageId(folder, this.deps.getPageRoot());
 			let value: T;
 			try {
 				await this.adapter.renameFile(from, to);
@@ -674,13 +674,6 @@ export class PageOperationService {
 			}
 			return ok(undefined);
 		});
-	}
-
-	private relativeId(absolutePath: string): string {
-		const root = normalizePath(this.deps.getPageRoot());
-		const path = normalizePath(absolutePath);
-		if (root === "") return path;
-		return path.toLowerCase().startsWith(root.toLowerCase() + "/") ? path.slice(root.length + 1) : path;
 	}
 
 	private isExcluded(name: string): boolean {

@@ -22,7 +22,7 @@ Obsidian 插件：把已有笔记库变成一棵 Notion 式页面树。侧栏树
 ## 三条硬约束
 
 1. **`release.yml` 用 `workflow_dispatch` 触发，而 `workflow_dispatch` 只有在 workflow 文件已存在于默认分支时才可用**。所以「先合 main」是发版的前置条件，不是可选项。
-2. **已有社区条目时，正式发布前必须用门户 Review branch 预审候选分支，报告零 Error 才能合 `main`**。预审是 Error 在不可逆的 tag/Release 之前唯一能被拦下的地方；跳过它等于把风险留到正式评审。有 Error 就修完重新预审，不能带 Error 合 main。
+2. **已有社区条目时，正式发布前必须用门户 Review branch 预审已推送的候选提交 SHA，报告 `Completed` 且零 Error 才能合 `main`**。修复后用新 SHA 重新预审。候选默认在 `dev` 准备，详见[发布 Skill](.agents/skills/sub-page-release/SKILL.md)。
 3. **社区评审的 Error 级问题会让插件在社区目录里搜不到，而且同版本重发不会重跑评审**。修完必须再升一个版本号，不能靠重发原版本。
 
 ## 分支约定
