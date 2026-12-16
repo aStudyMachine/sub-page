@@ -11,7 +11,7 @@ description: 准备或发布 Sub Page 的 GitHub Release，处理首次上架、
 
 门户环节依赖已登录的浏览器，先把这条链路跑通再动 GitHub，省掉中途排障的时间。
 
-1. **浏览器与守护进程**。`bsk browsers` 要有实例；扩展记的端口未必是默认的 52800，先读扩展存储里的 `bsk_daemon_port`，守护进程用同一端口起。自动启动在受限 Job Object 下会因 breakaway 被拒，改用后台常驻任务跑 `bsk daemon start --foreground --port <扩展记的端口>`。判据和两种根因见 [bsk 守护进程连不上扩展的两种原因](../../../docs/agent-lessons.md#54-bsk-守护进程连不上扩展的两种原因)。
+1. **浏览器与守护进程**。`bsk browsers` 要有实例；扩展记的端口未必是默认的 52800，先读扩展存储里的 `bsk_daemon_port`，守护进程用同一端口起。自动启动在受限 Job Object 下会因 breakaway 被拒，改用后台常驻任务跑 `bsk daemon start --foreground --port <扩展记的端口>`。本机固定端口由全局规则记录（agent-me 的 `AGENTS.global.md`），此处不复制数值；换端口是用户动作，只能由用户在扩展弹窗里改。判据和两种根因见 [bsk 守护进程连不上扩展的两种原因](../../../docs/agent-lessons.md#54-bsk-守护进程连不上扩展的两种原因)。
 2. **门户入口**。条目管理页是 `https://community.obsidian.md/account/plugins/sub-page`，`dev.obsidian.md` 域名已不存在，不要再当入口试。
 3. **元素操作**。每轮先 `bsk cooperate sync --session <id>` 取 `observation_id` 与 `context_id`，再用 `bsk step --action click --params '{"ref":"@eN"}' --observation <obs> --context <ctx> --session <id>` 点元素，`bsk reload` 同样要带这两个参数。命令细节见 [门户自动化经验](../../../docs/agent-lessons.md#51-门户自动化先确认浏览器登录态)。
 
