@@ -1,7 +1,7 @@
 import { Notice } from "obsidian";
 import type SubPagePlugin from "./main";
 import { openCreate } from "./components/pageContextMenu";
-import { PAGE_TREE_VIEW_TYPE, PageTreeView } from "./views/pageTreeView";
+import { PageTreeView } from "./views/pageTreeView";
 import { StructureModal } from "./modals/structureModal";
 
 /**
@@ -33,12 +33,7 @@ export function registerCommands(plugin: SubPagePlugin): void {
 		registeredIds.push(id);
 	};
 
-	const treeView = (): PageTreeView | undefined => {
-		for (const leaf of plugin.app.workspace.getLeavesOfType(PAGE_TREE_VIEW_TYPE)) {
-			if (leaf.view instanceof PageTreeView) return leaf.view;
-		}
-		return undefined;
-	};
+	const treeView = (): PageTreeView | undefined => plugin.getTreeView();
 
 	add("open", plugin.t("cmd.open"), () => void plugin.activateTree());
 	add("new-root", plugin.t("cmd.newRootPage"), () => openCreate(plugin, null));

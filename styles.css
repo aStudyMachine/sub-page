@@ -129,6 +129,23 @@
 	color: var(--text-muted);
 }
 
+/* 定位落点：短暂高亮一行。行上没有常驻高亮时，这一下动画是唯一的落点信号。
+   只渐隐背景色，没有位移或缩放，不属于 prefers-reduced-motion 关心的运动类效果；
+   就算动画被浏览器跳过，焦点环也还在，行仍然指得出来。 */
+@keyframes sp-reveal-flash {
+	0% {
+		background-color: var(--interactive-accent);
+	}
+
+	100% {
+		background-color: transparent;
+	}
+}
+
+.sp-row.is-revealed {
+	animation: sp-reveal-flash 1.5s ease-out;
+}
+
 .sp-row.is-dragging {
 	opacity: 0.4;
 }

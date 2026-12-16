@@ -2,7 +2,7 @@
 
 用 Chrome DevTools Protocol 驱动真实 Obsidian（Electron），把 `CONTRIBUTING.md` 的手动验收清单变成可重复执行的断言。
 
-状态：Phase A（可行性验证）与 Phase B（`tests/e2e/` 框架 + `npm run test:e2e`）均已完成。当前有 12 条场景用例，见 §8。
+状态：Phase A（可行性验证）与 Phase B（`tests/e2e/` 框架 + `npm run test:e2e`）均已完成。当前有 13 条场景用例，见 §8。
 
 ## 1. 可行性结论
 
@@ -110,6 +110,8 @@ setTimeout(() => require('electron').remote.app.quit(), 50);
 | 弹窗 | `.modal`、`.modal-title`、`input`、`button` |
 | 设置类开关（删除弹窗） | `.checkbox-container`，选中态是 `is-enabled` 类（`input.checked` 恒为 false） |
 | 结构检查弹窗 | `.modal` + `input.sp-check`（原生 checkbox，读 `checked`）+ `.sp-structure-row` |
+| 标签页标题 | `.workspace-tab-header[data-type="markdown"]`（`.is-active` 是当前活动的那个；宿主只给它发 `file-menu`） |
+| 宿主文件菜单 | `.menu` + `.menu-item`（与插件树内右键菜单同一套 DOM） |
 | 正文块（列表） | `.block-language-subpages` → `.sp-block-count` / `.sp-block-list` / `.sp-block-row` / `.sp-block-title` |
 | 正文块（卡片） | `.sp-block-cards` → `.sp-card` / `.sp-card-title` / `.sp-card-desc` |
 | 信任弹窗 | `.modal.mod-trust-folder` |
@@ -122,6 +124,7 @@ setTimeout(() => require('electron').remote.app.quit(), 50);
 | --- | --- | --- |
 | 点行打开笔记并高亮 | `Input.dispatchMouseEvent` 按下+抬起 | 生效，`.sp-row.is-current` 跟着走，祖先自动展开 |
 | 右键弹菜单 | 同上，`button:'right'` | 生效，`.menu .menu-item` 可读可点 |
+| 右键宿主的文件标签页 | 同上，`button:'right'` | 生效，宿主文件菜单可读可点。`workspace.on('file-menu')` 在这里触发，source 是 `tab-header`；后台标签页不发这个事件 |
 | 点菜单项 / 弹窗按钮 | 计算 `getBoundingClientRect()` 中心后点击 | 生效（重命名、删除、新建、移动都试过） |
 | 填输入框 | 先 `input.select()` 再 `Input.insertText` | 生效；用 `Input.insertText` 比逐字 `dispatchKeyEvent` 稳 |
 | 勾选复选框 | 点 `.checkbox-container` | 生效，`is-enabled` 类正确切换 |
@@ -214,6 +217,7 @@ npm run test:e2e:strict   # 不可用时以 1 退出；发版前用这个
 | `10-drag-between` 跨目录拖放 | 19 | 合成拖放事件验证文件移动、侧栏行位置以及 `order.json` |
 | `11-delete-preference` 删除遵循宿主偏好 | 24 | 真机通过侧栏删除，分别验证库内回收站与永久删除 |
 | `12-import-files` 外部文件入库与拖放导入 | 25、桌面文件导入 | 磁盘新增、混合拖入、四类落点、重名编号、字节保留和附件操作 |
+| `13-tab-reveal` 标签页右键定位到页面树 | 标签页右键定位 | 宿主标签页菜单里出现「在子页面面板中定位当前文件」、点击后祖先链展开、目标行拿到焦点环与短暂高亮 |
 
 `07` 会在自己的临时库里退出再重启，不需要额外准备。
 
@@ -237,6 +241,7 @@ npm run test:e2e:strict   # 不可用时以 1 退出；发版前用这个
 - **截图没有进用例**。恢复窗口挪到屏幕外那一步无法证明用户没看到一帧，视觉项继续人工（见 §6）。需要证据时按 §2 的「后台化」手动跑一次。
 - 仍未覆盖：7–8、12–15、20–21。机制都在 §5 标了「可自动化」，属于第二批。
 - 插件在**复用预置信任 profile** 时的启动加载失败，是宿主加载时序问题，不改 `src/` 的前提下用「显式 enable 一次」绕开；全新 profile 不触发。
+- **「等待超时：窗口进入后台」是启动阶段的抖动，不是断言失败**。这句话来自 `minimize()`：实例就绪前要退回后台，用户断言还没开始跑。连着几条同名失败时先重跑；重跑仍失败再查是不是宿主版本把窗口唤醒了。见 [§2.36](agent-lessons.md#236-e2e-报窗口进入后台是启动阶段的环境抖动)。
 
 ### 排查顺序
 

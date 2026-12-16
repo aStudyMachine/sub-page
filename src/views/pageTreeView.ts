@@ -581,13 +581,36 @@ export class PageTreeView extends ItemView {
 	revealCurrent(): void {
 		const id = this.currentPageId();
 		if (!id) return;
+		this.revealPage(id);
+	}
+
+	/**
+	 * 把指定页面定位到眼前：展开祖先链、滚动到该行、移焦点环，再短暂高亮一下。
+	 * 目标由调用方给 —— 标签页右键定位的是那一个标签页的文件，未必是当前活动文件。
+	 */
+	revealPage(id: PageId): void {
+		if (!this.service.index.current.nodes.has(id)) return;
 		this.searchTerm = "";
 		if (this.searchEl) this.searchEl.value = "";
 		// expandPageAncestors 变化时已落盘；没变化则无需写。
 		this.expandPageAncestors(id);
 		this.render();
 		this.setFocusRing(id);
-		this.listEl?.querySelector<HTMLElement>(`.sp-row[data-id="${cssEscape(id)}"]`)?.scrollIntoView({ block: "nearest" });
+		const row = this.listEl?.querySelector<HTMLElement>(`.sp-row[data-id="${cssEscape(id)}"]`);
+		row?.scrollIntoView({ block: "nearest" });
+		this.flashRow(row);
+	}
+
+	/**
+	 * 短暂高亮落点。被定位的行若不是当前活动文件，行上不会常驻高亮，
+	 * 这一下动画是唯一的落点信号，所以不能省。
+	 * 同一行连续定位时动画不会重播：摘掉类、强制回流，再挂回去。
+	 */
+	private flashRow(row: HTMLElement | null | undefined): void {
+		if (!row) return;
+		row.removeClass("is-revealed");
+		void row.offsetWidth;
+		row.addClass("is-revealed");
 	}
 }
 

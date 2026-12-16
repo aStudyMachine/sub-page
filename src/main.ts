@@ -9,6 +9,7 @@ import { PAGE_TREE_VIEW_TYPE, PageTreeView } from "./views/pageTreeView";
 import { remapExpanded } from "./views/treeState";
 import { registerSubPageBlockProcessor } from "./views/subPageRenderer";
 import { registerCommands } from "./commands";
+import { registerFileMenu } from "./components/fileMenu";
 import { findConflictingPlugins } from "./utils/conflictingPlugins";
 import { ORDER_FILE_NAME } from "./repository/pageOrderStore";
 import { joinPath } from "./utils/pathUtils";
@@ -58,6 +59,7 @@ export default class SubPagePlugin extends Plugin {
 		// 只有命令入口时，装完插件界面上什么都不会变，用户找不到树。功能区给一个显式入口。
 		this.ribbonEl = this.addRibbonIcon("list-tree", this.t("view.tree.name"), () => void this.activateTree());
 		registerCommands(this);
+		registerFileMenu(this);
 
 		// 界面语言可能跟随 Obsidian 切换，命令面板的标签要跟着重建。
 		this.registerEvent(
@@ -212,6 +214,14 @@ export default class SubPagePlugin extends Plugin {
 		}
 		await leaf.setViewState({ type: PAGE_TREE_VIEW_TYPE, active: true });
 		await this.app.workspace.revealLeaf(leaf);
+	}
+
+	/** 页面树视图；面板没开时返回 undefined。 */
+	getTreeView(): PageTreeView | undefined {
+		for (const leaf of this.app.workspace.getLeavesOfType(PAGE_TREE_VIEW_TYPE)) {
+			if (leaf.view instanceof PageTreeView) return leaf.view;
+		}
+		return undefined;
 	}
 
 	/** 打开本插件的设置页。`app.setting` 没有类型声明，只能窄化后调用。 */

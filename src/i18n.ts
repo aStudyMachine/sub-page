@@ -53,6 +53,7 @@ const ZH: Record<string, string> = {
 	"menu.moveTop": "移到最前",
 	"menu.moveBottom": "移到最后",
 	"menu.revealInExplorer": "在文件资源管理器中显示",
+	"menu.revealInTree": "在子页面面板中定位当前文件",
 
 	"action.newPage": "新建页面",
 	"action.chooseRoot": "选择页面根目录",
@@ -225,6 +226,7 @@ const EN: Record<string, string> = {
 	"menu.moveTop": "Move to top",
 	"menu.moveBottom": "Move to bottom",
 	"menu.revealInExplorer": "Show in system explorer",
+	"menu.revealInTree": "Reveal current file in sub page panel",
 
 	"action.newPage": "New page",
 	"action.chooseRoot": "Choose page root",
