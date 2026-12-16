@@ -265,13 +265,15 @@ Obsidian 1.15.1 的 `FileManager.trashFile()` 在系统回收失败时返回 `fa
 
 **对策**：按钮点一次就够，之后回 dashboard 看 Reviews 列表，出现目标版本行且状态为 `Completed` 再读报告。重复点不会加速，还可能重复入队。0.1.2 的扫描在排队后约十分钟完成，期间刷新回执页没有任何信息量。
 
-### 5.4 bsk 守护进程的端口可能落在 Windows 保留区间
+### 5.4 bsk 守护进程连不上扩展的两种原因
 
-**现象**：`bsk daemon start` 报 `bind WS server on 127.0.0.1:52800 ... os error 10013`；扩展弹窗显示「已连接」，但 `bsk browsers` 为空。
+**现象**：`bsk daemon start` 报 `bind WS server on 127.0.0.1:52800 ... os error 10013`；或守护进程起得来、扩展弹窗显示「已连接」，但 `bsk browsers` 为空。
 
-**根因**：Windows 动态保留区间覆盖了 52800（`netsh int ipv4 show excludedportrange protocol=tcp` 能看到），不是端口被进程占用，`netstat` 里没有监听者。这天上午守护进程还能正常绑定，说明保留区间会随系统服务启停漂移。
+**根因一**：Windows 动态保留区间覆盖了 52800（`netsh int ipv4 show excludedportrange protocol=tcp` 能看到），不是端口被进程占用，`netstat` 里没有监听者。保留区间会随系统服务启停漂移。
 
-**对策**：管理员执行 `net stop winnat` 释放区间，再启动守护进程；收工后 `net start winnat`。已建立的监听不受恢复影响。不要改用 `--port`：扩展固定在 52800，换端口后守护进程能起但扩展连不上。
+**根因二**：扩展实际连的端口不一定是 52800。扩展把端口记在扩展存储的 `bsk_daemon_port` 里，改过端口后连默认值就是「守护进程正常、扩展不来」。
+
+**对策**：先分辨是哪一种。报 `10013` 就是保留区间，管理员执行 `net stop winnat` 释放后再启动，收工 `net start winnat`；守护进程正常但浏览器列表为空，就去扩展存储里读当前 `bsk_daemon_port`，用 `--port` 起在同一端口上（扩展弹窗也提供端口设置项）。守护进程自动启动在受限 Job Object 下会因 breakaway 被拒，改用后台常驻任务跑 `bsk daemon start --foreground --port <扩展记的端口>`。已建立的监听不受 `winnat` 恢复影响。
 
 ### 5.5 跳过预审直接发版，把 Error 风险留到不可逆的正式评审
 
