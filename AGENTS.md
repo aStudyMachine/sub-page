@@ -8,7 +8,7 @@ Obsidian 插件：把已有笔记库变成一棵 Notion 式页面树。侧栏树
 | --- | --- | --- |
 | `GLOSSARY.md` | 术语定义（页面、父页面、叶子页面、分组目录、配对、作用域、顺序文件…） | 动手前先对齐用词 |
 | `docs/spec/sub-page-spec.md` | 需求与实现决策，101 条 user story | 判断「这个行为算不算需求」 |
-| `.agents/plan/sub-page-development-plan.md`（本地可选） | 里程碑 M0–M7 与验收口径 | 决定下一步做什么 |
+| `.agents/plan/sub-page-optimization-backlog.md`（本地可选） | 未处理的优化项与优先级 | 决定下一步做什么 |
 | `docs/adr/` | 6 篇架构决策（页面模型、路径 ID、分层边界、顺序文件、只用宿主 API、宿主文件菜单接入） | 想改这几件事之前 |
 | `CONTRIBUTING.md` | 目录职责表、测试策略、手动验收清单、发布顺序、[Release 说明格式](CONTRIBUTING.md#release-说明的统一格式) | 提 PR、编写发布说明或发版前 |
 | `docs/agent-lessons.md` | 跨会话的踩坑记录 | 踩到坑时先查，解决后补一条 |
