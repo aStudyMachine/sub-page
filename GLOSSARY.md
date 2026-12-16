@@ -1,6 +1,6 @@
 # GLOSSARY
 
-本文件定义 Sub Page 插件领域内的专有名词。**只写概念，不写实现**。实现细节见 `docs/adr/` 与 `.agents/plan/`。
+本文件定义 Sub Page 插件领域内的专有名词。**只写概念，不写实现**。实现细节见 `docs/adr/`，需求口径见 `docs/spec/sub-page-spec.md`。
 
 ## 页面（Page）
 一个可以在侧栏中打开、拥有自己的正文与元数据的内容单元。页面必须是 Markdown 笔记。

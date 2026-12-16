@@ -2,6 +2,32 @@
 
 插件功能与使用方式见 [英文 README](README.md) 或 [中文 README](README.zh-CN.md)。项目术语见 [GLOSSARY](GLOSSARY.md)，顺序文件格式与迁移规则见 [ADR-0004](docs/adr/0004-order-file.md)，其他架构决策见 [ADR 目录](docs/adr/)。
 
+## 文档地图
+
+每份文档只维护一类信息；同一个事实只在一处维护，其它地方用链接指过去。
+
+| 文件 | 职责 | 什么时候读 |
+| --- | --- | --- |
+| `README.md` / `README.zh-CN.md` | 用户入口：功能、用法、安装 | 改用户可见行为或截图时 |
+| `GLOSSARY.md` | 术语定义 | 动手前对齐用词 |
+| `docs/spec/sub-page-spec.md` | 需求基准：101 条 user story 与实现说明 | 判断「这个行为算不算需求」 |
+| `docs/adr/` | 6 篇架构决策（页面模型、路径 ID、分层边界、顺序文件、只用宿主 API、宿主文件菜单接入） | 想改这几件事之前 |
+| `docs/agent-lessons.md` | 跨会话踩坑记录，按主题分组 | 踩到坑时先查，解决后补一条 |
+| `docs/ui-cdp-harness.md` | CDP 端到端验收：命令、DOM 契约、用例覆盖、限制与排查 | 改界面、跑发版验收或 e2e 失败时 |
+| `docs/perf-baseline.md` | 扫描性能基线 | 讨论性能优化之前 |
+| `docs/obsidian-community-release.md` | 社区发布门禁、构建证明、客户端目录、已发布版本的评审状态 | 遇到审查、产物或上架状态不一致时 |
+| `docs/demo-vault.md` | Studio Atlas 展示库的准备与功能验收 | 做功能验收或更新截图时 |
+| `docs/release-notes/<version>.md` | GitHub Release 正文，发布工作流读取该文件 | 发版前写发布说明 |
+| `CHANGELOG.md` | 变更摘要索引 | 发版前补 `[Unreleased]` |
+| `CONTRIBUTING.md` | 本文件：目录职责、测试策略、验收清单、发布格式 | 提 PR 前 |
+| `AGENTS.md` | 给 agent 的项目规则与文档指引 | 改项目约定时 |
+| `.agents/skills/` | 三个技能：本地部署、发版、Obsidian CLI 调试 | 对应场景 |
+| `skills/sub-page-organize/SKILL.md` | 面向用户库的整理 Skill 源，由插件维护方拥有 | 不在本地修改 |
+
+文档写法遵循 [AGENTS.md 的文档约定](AGENTS.md#文档约定)：不写操作日志，不与代码脱节，不为凑齐目录而新建文件。
+
+本地待办不进版本库：`.agents/plan/` 下记录未处理的优化项与发版计划，`.agents/` 只有 `skills/` 进入版本库。
+
 ## 项目结构
 
 | 目录 | 职责 | 不要放什么 |
@@ -55,7 +81,7 @@ npm run deploy -- <库名> --restart  # 部署后重启 Obsidian（仅 Windows�
 
 `FakeVault` 用来测试扫描、文件操作、排序和事件合并。侧栏和正文入口的测试使用 Obsidian API 模拟，覆盖目标页面、可见行和快捷键接线。宿主界面的样式、布局和真实拖放用下面的样例库验收。
 
-**模拟的边界**：mock 测不到插件初始化/workspace 恢复这类生命周期时序。凡改动涉及启动顺序、设置加载、持久化恢复，mock 不得以「已加载」的终态充当初态，必须能反转初始状态并断言状态迁移；并且必须按下面的清单实机关闭-重开一次，核对 `data.json` 的 `expandedIds` 等落盘字段，单测通过不等于实机通过（踩过的坑见 [§2.23](docs/agent-lessons.md#223-重开知识库后展开态全折叠首帧-render-把空集写回设置)）。架构上另有一条不变量：渲染路径（render/纯函数）不得写持久化状态，变更只能由交互方法落盘。
+**模拟的边界**：mock 测不到插件初始化/workspace 恢复这类生命周期时序。凡改动涉及启动顺序、设置加载、持久化恢复，mock 不得以「已加载」的终态充当初态，必须能反转初始状态并断言状态迁移；并且必须按下面的清单实机关闭-重开一次，核对 `data.json` 的 `expandedIds` 等落盘字段，单测通过不等于实机通过（踩过的坑见 [踩坑记录 §4.9](docs/agent-lessons.md#49-重开知识库后展开态全折叠首帧-render-把空集写回设置)）。架构上另有一条不变量：渲染路径（render/纯函数）不得写持久化状态，变更只能由交互方法落盘。
 
 [Studio Atlas 验收矩阵](docs/demo-vault.md) 使用 Git 管理的展示库，覆盖截图、写操作、设置、诊断和兼容性场景。
 
@@ -65,10 +91,10 @@ npm run deploy -- <库名> --restart  # 部署后重启 Obsidian（仅 Windows�
 
 - 写入走校验写入（`writeVerifiedText`：暂存 + 读回校验 + 比对原文），不要直接截断重写。中途崩盘留下半个 JSON，那个文件里所有页面根的顺序会一起丢。
 - 写入以磁盘内容为基。读不出来就拒绝写并报告，宁可这一次排序没保存，也不要拿内存里的空表覆盖磁盘。
-- 读盘失败与「文件内容坏了」要分开：前者保留上一次读到的内存副本并重试，后者才退回按名称排序（规格 [§95](../docs/spec/sub-page-spec.md)）。
+- 读盘失败与「文件内容坏了」要分开：前者保留上一次读到的内存副本并重试，后者才退回按名称排序（规格 [§95](docs/spec/sub-page-spec.md)）。
 - 宿主操作要等宿主确认。宿主可能只把改名入队就返回，超时后按路径复核，确认确实没改名再报失败。
 
-见 [踩坑记录 §2.37–2.39](docs/agent-lessons.md)。
+见 [踩坑记录 §2.2–2.3 与 §1.1](docs/agent-lessons.md)。
 
 ## 手动验收清单
 
@@ -78,7 +104,7 @@ npm run deploy -- <库名> --restart  # 部署后重启 Obsidian（仅 Windows�
 npm run test:e2e:strict
 ```
 
-`tests/e2e/` 用 CDP 驱动真实 Obsidian：每条用例把 `test-vault/sandbox` 复制到临时目录、起独立实例、跑完销毁，不碰用户已打开的库。当前覆盖清单 **1–5、9–11、27**（9 条）与「标签页右键定位」，下面这些条目不用再手点；**7–8、12–15、19–21、24** 以及 F2 改名、拖拽视觉反馈仍需人工。环境不具备（没装 Obsidian、sandbox 缺失）时默认打印 `SKIP: 原因` 并以 0 退出，`test:e2e:strict` 会把跳过当失败。细节见 [docs/ui-cdp-harness.md](docs/ui-cdp-harness.md)。
+`tests/e2e/` 用 CDP 驱动真实 Obsidian：每条用例把 `test-vault/sandbox` 复制到临时目录、起独立实例、跑完销毁，不碰用户已打开的库。当前 13 条用例覆盖手动清单的 **1–6、9–11、19、24–25、27**，外加「桌面文件导入」与「标签页右键定位」；**7–8、12–15、20–21** 以及 F2 改名、拖拽视觉反馈仍需人工。环境不具备（没装 Obsidian、sandbox 缺失）时默认打印 `SKIP: 原因` 并以 0 退出，`test:e2e:strict` 会把跳过当失败。逐条对照见 [docs/ui-cdp-harness.md](docs/ui-cdp-harness.md)。
 
 每次改到界面或写操作，按这条序列走一遍。全程约 15 分钟。
 

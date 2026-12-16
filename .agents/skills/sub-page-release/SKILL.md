@@ -21,7 +21,7 @@ description: 准备或发布 Sub Page 的 GitHub Release，处理首次上架、
 
 ## 社区评审与安装
 
-1. 首次提交时，在已登录的开发者门户关联 GitHub，确认账号和仓库，由用户确认需要其本人同意的声明。提交公开仓库，等正式报告通过后发布条目。已有条目使用 **Check for new releases**，跟踪目标版本的正式报告。登录态或自动刷新异常时，查阅 [门户自动化经验](../../../docs/agent-lessons.md#221-门户自动化先确认浏览器登录态)。
+1. 首次提交时，在已登录的开发者门户关联 GitHub，确认账号和仓库，由用户确认需要其本人同意的声明。提交公开仓库，等正式报告通过后发布条目。已有条目使用 **Check for new releases**，跟踪目标版本的正式报告。登录态或自动刷新异常时，查阅 [门户自动化经验](../../../docs/agent-lessons.md#51-门户自动化先确认浏览器登录态)。
 2. 刷新页面，核对目标版本达到 `Completed`、零 Error、Build verification Pass。正式版触发 Error 时，修复后升版并按授权发布。记录 Warning、Recommendation 及其处理结果。
 3. 验证公开条目。运行 `npm run test:e2e:community -- <目标版本> [上一个已发布版本]`，已有上版时传两个版本。Windows 自动化不可用时，用隔离库手动验收检索、安装、启用、适用的升级及数据保留。目录版本滞后时，按 [客户端目录](../../../docs/obsidian-community-release.md#客户端目录) 核对镜像、持续复验并记录仍待验证的路径。
-4. 把候选和正式 SHA、评审结果、构建验证及实际安装路径补到 [已发布版本的记录](../../../docs/obsidian-community-release.md#已发布版本的记录)。汇报版本、GitHub/社区链接、各笔推送目标、正式报告、资产核验和两类 e2e 或相应手动验收的结果。
+4. 把候选和正式 SHA、评审结果、构建验证及实际安装路径补到 [已发布版本的评审状态](../../../docs/obsidian-community-release.md#已发布版本的评审状态)。汇报版本、GitHub/社区链接、各笔推送目标、正式报告、资产核验和两类 e2e 或相应手动验收的结果。

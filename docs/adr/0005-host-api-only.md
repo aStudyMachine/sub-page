@@ -26,7 +26,7 @@
 - 文件和目录的改名与移动都走 `fileManager.renameFile`。启用 Obsidian 的自动链接更新后，宿主会维护指向移动目标及目录内笔记的链接。在桌面验收时，先确认旧链接已被索引，操作后检查链接解析到新路径。
 - 外部程序把文件写入库目录后，由 Obsidian 识别文件并通知插件。自动化验收分别验证宿主事件触发的索引刷新和界面拖入触发的入库写入，见 [外部文件用例](../../tests/e2e/cases/12-import-files.e2e.mjs)。
 - 配对目录和同名笔记需要分别改名。操作层在第二步失败时回滚第一步（ADR-0003 的四段式）。
-- 代价：目录遍历只能逐层 `listFolder`，拿不到 `fs.readdir(recursive)` 那种一次性结果。实测 671 个目录 29ms，仍在可接受范围（`docs/perf-baseline.md`）。
+- 代价：目录遍历只能逐层 `listFolder`，拿不到 `fs.readdir(recursive)` 那种一次性结果。实测 671 个目录 29ms，仍在可接受范围（`../perf-baseline.md`）。
 
 ## 验证
 
