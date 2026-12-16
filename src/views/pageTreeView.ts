@@ -27,6 +27,7 @@ export class PageTreeView extends ItemView {
 	private emptyEl!: HTMLElement;
 	private searchEl!: HTMLInputElement;
 	private searchTerm = "";
+	private searchTimer: number | null = null;
 	private focusId: PageId | null = null;
 	private renderedOperations?: PageOperationService;
 	private lastOpenedFile: TFile | null = null;
@@ -91,7 +92,25 @@ export class PageTreeView extends ItemView {
 	async onClose(): Promise<void> {
 		this.animator.cancelAll();
 		this.branchItems.clear();
+		this.cancelSearchRender();
 		this.drag.destroy();
+	}
+
+	// ------------------------------------------------------------ 搜索输入
+
+	/** 搜索输入的防抖：连续按键只算最后一次。 */
+	private scheduleSearchRender(): void {
+		this.cancelSearchRender();
+		this.searchTimer = window.setTimeout(() => {
+			this.searchTimer = null;
+			this.render();
+		}, 150);
+	}
+
+	private cancelSearchRender(): void {
+		if (this.searchTimer === null) return;
+		window.clearTimeout(this.searchTimer);
+		this.searchTimer = null;
 	}
 
 	// ------------------------------------------------------------ 骨架
@@ -109,13 +128,15 @@ export class PageTreeView extends ItemView {
 		// 先更新可操作的行，避免按 Tab 后仍能操作上一条查询的结果。
 		this.searchEl.addEventListener("input", () => {
 			this.searchTerm = this.searchEl.value;
-			this.render();
+			// 每按一个键都要全库搜索并重画整棵树，太重：等手停下来再算。
+			this.scheduleSearchRender();
 		});
 		this.searchEl.addEventListener("keydown", (event: KeyboardEvent) => {
 			if (event.key === "Escape" && this.searchEl.value !== "") {
 				event.stopPropagation();
 				this.searchEl.value = "";
 				this.searchTerm = "";
+				this.cancelSearchRender();
 				this.render();
 			}
 		});
@@ -455,15 +476,28 @@ export class PageTreeView extends ItemView {
 
 	private setFocusRing(id: PageId | null, focus = true): void {
 		if (!this.listEl) return;
+		const previousId = this.focusId;
 		this.focusId = id;
-		let target: HTMLElement | undefined;
-		for (const element of this.listEl.querySelectorAll<HTMLElement>(".sp-row")) {
-			const isTarget = element.getAttribute("data-id") === id;
-			element.toggleClass("is-focused", isTarget && (focus || element === element.ownerDocument.activeElement));
-			element.setAttribute("tabindex", isTarget ? "0" : "-1");
-			if (isTarget) target = element;
+		// 只动上一次和这一次的两行：全量遍历要逐行改属性，万行规模下每次按键都扫一遍太贵。
+		const previous = previousId && previousId !== id ? this.rowFor(previousId) : undefined;
+		const target = this.rowFor(id);
+		if (previous) {
+			previous.toggleClass("is-focused", false);
+			previous.setAttribute("tabindex", "-1");
 		}
-		if (focus) target?.focus();
+		if (target) {
+			target.toggleClass("is-focused", focus || target === target.ownerDocument.activeElement);
+			target.setAttribute("tabindex", "0");
+			if (focus) target.focus();
+		}
+	}
+
+	/** 找某一行的元素。展开态的行挂在分支容器里，搜索结果没有分支容器。 */
+	private rowFor(id: string | null): HTMLElement | undefined {
+		if (!id) return undefined;
+		const item = this.branchItems.get(id);
+		if (item) return findDirectChild(item, "sp-row");
+		return this.listEl.querySelector<HTMLElement>(`.sp-row[data-id="${cssEscape(id)}"]`) ?? undefined;
 	}
 
 	private attachLongPress(row: HTMLElement, node: PageNode, operations: PageOperationService): void {
@@ -510,6 +544,7 @@ export class PageTreeView extends ItemView {
 			void this.plugin.setExpandedIds(this.expanded);
 		}
 		this.searchEl.value = this.searchTerm = "";
+		this.cancelSearchRender();
 		this.render();
 	}
 
@@ -592,6 +627,7 @@ export class PageTreeView extends ItemView {
 		if (!this.service.index.current.nodes.has(id)) return;
 		this.searchTerm = "";
 		if (this.searchEl) this.searchEl.value = "";
+		this.cancelSearchRender();
 		// expandPageAncestors 变化时已落盘；没变化则无需写。
 		this.expandPageAncestors(id);
 		this.render();

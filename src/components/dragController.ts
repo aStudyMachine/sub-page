@@ -27,18 +27,29 @@ export function createDragController(handlers: DragHandlers): DragController {
 	let draggedId: string | null = null;
 	let list: HTMLElement | null = null;
 	let empty: HTMLElement | null = null;
+	/**
+	 * 打过标记的行。
+	 *
+	 * dragover 是每帧级事件：每次都全表扫一遍行再逐个摘类，万行规模下必然卡死。
+	 * 只记住自己标过的那一两行，撤销时只动它们。
+	 */
+	const markedRows = new Set<HTMLElement>();
 
 	const hasFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes("Files") ?? false;
 
-	const rows = (): HTMLElement[] => (list ? Array.from(list.querySelectorAll<HTMLElement>(".sp-row")) : []);
+	const mark = (row: HTMLElement, cls: string): void => {
+		row.addClass(cls);
+		markedRows.add(row);
+	};
 
 	const clearMarks = (): void => {
-		for (const row of rows()) {
+		for (const row of markedRows) {
 			row.removeClass("is-drop-target");
 			row.removeClass("is-drop-before");
 			row.removeClass("is-drop-after");
 			row.removeClass("is-dragging");
 		}
+		markedRows.clear();
 		list?.removeClass("is-drop-root");
 		empty?.removeClass("is-drop-root");
 	};
@@ -48,7 +59,7 @@ export function createDragController(handlers: DragHandlers): DragController {
 		const id = row?.getAttribute("data-id");
 		if (!row || !id) return;
 		draggedId = id;
-		row.addClass("is-dragging");
+		mark(row, "is-dragging");
 		event.dataTransfer?.setData("text/plain", id);
 		if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
 	};
@@ -68,7 +79,7 @@ export function createDragController(handlers: DragHandlers): DragController {
 			return;
 		}
 		if (external) {
-			if (handlers.canDropOn(id)) row.addClass("is-drop-target");
+			if (handlers.canDropOn(id)) mark(row, "is-drop-target");
 			else if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
 			return;
 		}
@@ -76,9 +87,9 @@ export function createDragController(handlers: DragHandlers): DragController {
 
 		const rect = row.getBoundingClientRect();
 		const ratio = rect.height === 0 ? 0.5 : (event.clientY - rect.top) / rect.height;
-		if (ratio < EDGE_RATIO) row.addClass("is-drop-before");
-		else if (ratio > 1 - EDGE_RATIO) row.addClass("is-drop-after");
-		else if (handlers.canDropOn(id)) row.addClass("is-drop-target");
+		if (ratio < EDGE_RATIO) mark(row, "is-drop-before");
+		else if (ratio > 1 - EDGE_RATIO) mark(row, "is-drop-after");
+		else if (handlers.canDropOn(id)) mark(row, "is-drop-target");
 		else if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
 	};
 

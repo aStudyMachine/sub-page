@@ -14,9 +14,31 @@ export class PageIndex {
 		folderCount: 0,
 		createdAt: 0,
 	};
+	/**
+	 * 文件路径 → 节点 id。
+	 *
+	 * 找路径是高频操作（每个文件事件、每次正文块渲染、每行元数据刷新），
+	 * 全表扫在万页规模上是每次 0.4 毫秒，落在事件回调里就是拖慢整个侧栏。
+	 */
+	private filePathIds = new Map<string, PageId>();
+	/** 路径小写 → 节点 id。仅大小写不同的库里可以同时存在两份笔记。 */
+	private lowerFilePathIds = new Map<string, PageId>();
 
 	replace(snapshot: PageTreeSnapshot): void {
 		this.snapshot = snapshot;
+		this.rebuildPathIndex();
+	}
+
+	private rebuildPathIndex(): void {
+		this.filePathIds.clear();
+		this.lowerFilePathIds.clear();
+		for (const node of this.snapshot.nodes.values()) {
+			if (!node.filePath) continue;
+			// 与旧的遍历实现保持一致：同一个路径取先出现的那一个。
+			if (!this.filePathIds.has(node.filePath)) this.filePathIds.set(node.filePath, node.id);
+			const lowered = node.filePath.toLowerCase();
+			if (!this.lowerFilePathIds.has(lowered)) this.lowerFilePathIds.set(lowered, node.id);
+		}
 	}
 
 	get current(): PageTreeSnapshot {
@@ -46,7 +68,12 @@ export class PageIndex {
 
 	getChildren(id: PageId | null): PageNode[] {
 		const ids = isRootScope(id) ? this.snapshot.roots : this.snapshot.nodes.get(id as PageId)?.childIds ?? [];
-		return ids.map((childId) => this.snapshot.nodes.get(childId)).filter((node): node is PageNode => !!node);
+		const children: PageNode[] = [];
+		for (const childId of ids) {
+			const node = this.snapshot.nodes.get(childId);
+			if (node) children.push(node);
+		}
+		return children;
 	}
 
 	/** 从根到该节点的祖先链（不含自身）。 */
@@ -64,14 +91,11 @@ export class PageIndex {
 
 	/** 找到能容纳页面笔记的节点：文件路径 → 节点（分组目录没有文件，返回 undefined）。 */
 	findByFilePath(filePath: string): PageNode | undefined {
-		const lowered = filePath.toLowerCase();
+		const exact = this.filePathIds.get(filePath);
+		if (exact !== undefined) return this.snapshot.nodes.get(exact);
 		// 区分大小写的库可以同时存在仅大小写不同的笔记。
-		let caseInsensitive: PageNode | undefined;
-		for (const node of this.snapshot.nodes.values()) {
-			if (node.filePath === filePath) return node;
-			if (!caseInsensitive && node.filePath?.toLowerCase() === lowered) caseInsensitive = node;
-		}
-		return caseInsensitive;
+		const insensitive = this.lowerFilePathIds.get(filePath.toLowerCase());
+		return insensitive !== undefined ? this.snapshot.nodes.get(insensitive) : undefined;
 	}
 
 	updateModifiedAt(node: PageNode, modifiedAt: number): void {
