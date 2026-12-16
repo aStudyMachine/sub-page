@@ -5,7 +5,6 @@ import { PageMetadata } from "../models/pageMetadata";
 import { parseSubPageBlock, SubPageBlockConfig } from "../utils/subPageConfigParser";
 import { renderPageIcon } from "../components/pageIcon";
 import { openCreate, openPage, pair } from "../components/pageContextMenu";
-import { childKey } from "../core/pageOperationService";
 import { naturalCompare } from "../utils/naturalSort";
 
 export const SUBPAGES_LANGUAGE = "subpages";
@@ -42,7 +41,7 @@ function renderBlock(
 		sort: plugin.settings.defaultSort,
 	});
 	if (warnings.length > 0 && plugin.settings.debugLog) {
-		console.warn("[sub-page] subpages 块配置有问题：", warnings);
+		console.warn("[sub-page] subpages 块配置有问题：", warnings.map((warning) => plugin.t(warning.key, warning.vars)));
 	}
 	el.addClass("sp-block");
 	el.empty();
@@ -146,7 +145,7 @@ function sortChildren(nodes: PageNode[], sort: SubPageBlockConfig["sort"]): Page
 	if (sort === "manual") return nodes;
 	if (sort === "created") return [...nodes].sort((a, b) => b.createdAt - a.createdAt);
 	if (sort === "modified") return [...nodes].sort((a, b) => b.modifiedAt - a.modifiedAt);
-	return [...nodes].sort((a, b) => naturalCompare(a.title, b.title) || naturalCompare(childKey(a), childKey(b)));
+	return [...nodes].sort((a, b) => naturalCompare(a.title, b.title) || naturalCompare(a.key, b.key));
 }
 
 function renderList(

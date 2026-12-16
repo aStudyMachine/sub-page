@@ -66,6 +66,56 @@ it("宿主先返回时，等到原笔记实际移出才结束重命名", async (
 	expect(done).toHaveBeenCalledTimes(1);
 });
 
+it("事件没来但笔记已移走时按实际结果判断，不报失败", async () => {
+	const note = Object.assign(new TFile(), { path: "项目/项目.md" });
+	const moved = Object.assign(new TFile(), { path: "项目.md" });
+	const on = vi.fn(() => ({}));
+	const offref = vi.fn();
+	let finished = false;
+	const adapter = new ObsidianVaultAdapter({
+		vault: {
+			// 宿主改完后旧路径查不到、新路径能查到，正如真实行为。
+			getAbstractFileByPath: (path: string) =>
+				path === "项目/项目.md" ? (finished ? null : note) : path === "项目.md" && finished ? moved : null,
+			on,
+			offref,
+		},
+		fileManager: {
+			// 宿主把改名入队就返回：目标对象的路径还没改，事件也没派发。
+			renameFile: async () => { finished = true; },
+		},
+	} as unknown as App);
+
+	vi.useFakeTimers();
+	try {
+		const moving = adapter.renameFile(note.path, "项目.md");
+		await vi.advanceTimersByTimeAsync(12_000);
+		await expect(moving).resolves.toBeUndefined();
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
+it("事件没来且笔记确实没移走时报失败", async () => {
+	const note = Object.assign(new TFile(), { path: "项目/项目.md" });
+	const on = vi.fn(() => ({}));
+	const offref = vi.fn();
+	const adapter = new ObsidianVaultAdapter({
+		vault: { getAbstractFileByPath: (path: string) => (path === "项目/项目.md" ? note : null), on, offref },
+		fileManager: { renameFile: async () => undefined },
+	} as unknown as App);
+
+	vi.useFakeTimers();
+	try {
+		const moving = adapter.renameFile(note.path, "项目.md");
+		const failed = expect(moving).rejects.toThrow("未能确认笔记已移至");
+		await vi.advanceTimersByTimeAsync(12_000);
+		await failed;
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
 it("重命名目录也由 FileManager 更新子页面的链接", async () => {
 	const folder = Object.assign(new TFolder(), { path: "项目" });
 	const renameFile = vi.fn(async (target: TFolder, path: string) => { target.path = path; });
@@ -121,6 +171,14 @@ it("从 Vault 索引之外读取、更新并重新载入手动顺序", async () 
 					disk.delete(from);
 				},
 				remove: async (path: string) => { disk.delete(path); },
+				// 宿主的比对写入：回调收到原文，返回值才会落盘。
+				process: async (path: string, fn: (data: string) => string) => {
+					const current = disk.get(path);
+					if (current === undefined) throw new Error("文件不存在");
+					const next = fn(current);
+					disk.set(path, next);
+					return next;
+				},
 			},
 			on: vi.fn(),
 			offref: vi.fn(),

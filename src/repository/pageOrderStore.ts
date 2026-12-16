@@ -64,22 +64,39 @@ export class PageOrderStore {
 		const legacyPath = joinPath(root, LEGACY_ORDER_FILE_NAME);
 		let order: OrderMap = {};
 		let problem: string | null = null;
+		/** 读盘失败（多半是同步盘临时占用）与「文件内容坏了」要分开处理。 */
+		let readFailed = false;
+		let raw: string | null = null;
 		try {
-			const raw = await this.adapter.readText(this.path);
-			const roots = parsePluginOrder(raw);
-			if (roots[root] !== undefined) {
-				order = roots[root];
-			} else {
-				const legacy = await this.adapter.readText(legacyPath);
-				if (legacy !== null) {
-					({ order, problem } = parseOrderFile(legacy));
-					if (!problem) order = await this.saveRoot(root, order, true);
-				}
-			}
+			raw = await this.adapter.readText(this.path);
 		} catch (error) {
-			problem = `无法读取或迁移顺序文件：${String(error)}`;
+			readFailed = true;
+			problem = `无法读取顺序文件：${String(error)}`;
+		}
+		if (!readFailed) {
+			try {
+				const roots = parsePluginOrder(raw);
+				if (roots[root] !== undefined) {
+					order = roots[root];
+				} else {
+					const legacy = await this.adapter.readText(legacyPath);
+					if (legacy !== null) {
+						({ order, problem } = parseOrderFile(legacy));
+						// 迁移写失败时保留刚读到的旧排序，等下次加载再试。
+						if (!problem) order = await this.saveRoot(root, order, raw, true);
+					}
+				}
+			} catch (error) {
+				problem = `无法读取或迁移顺序文件：${String(error)}`;
+			}
 		}
 		if (this.pageRoot === root) {
+			if (readFailed) {
+				// 读失败时保留上一次读到的顺序：置空会让下一次写入把同根下其它作用域的排序抹掉。
+				this.loadProblem = problem;
+				this.loaded = false;
+				return { order: this.order, problem };
+			}
 			this.order = order;
 			this.loadProblem = problem;
 			this.loaded = true;
@@ -214,15 +231,51 @@ export class PageOrderStore {
 		await this.setKeys(scope, keys);
 	}
 
+	/**
+	 * 所有写操作的唯一入口。
+	 *
+	 * 以磁盘内容为基而不是内存副本：内存里可能是上一次读取失败后的空表，
+	 * 拿它当基会把同一个页面根下其它作用域的手动排序一起抹掉。
+	 */
 	private mutate(update: (order: OrderMap) => void, root = this.pageRoot): Promise<void> {
 		return this.enqueue(async () => {
-			const current = this.pageRoot === root && this.loaded ? this.order : (await this.loadRoot(root)).order;
-			const draft: OrderMap = Object.assign(Object.create(null) as OrderMap, current);
-			update(draft);
-			if (JSON.stringify(draft) === JSON.stringify(current)) return;
-			await this.saveRoot(root, draft);
-			if (this.pageRoot === root) this.order = draft;
+			for (let attempt = 0; attempt < 2; attempt += 1) {
+				const { raw, order: current } = await this.readRootFromDisk(root);
+				const draft: OrderMap = Object.assign(Object.create(null) as OrderMap, current);
+				update(draft);
+				if (JSON.stringify(draft) === JSON.stringify(current)) return;
+				try {
+					await this.saveRoot(root, draft, raw);
+				} catch (error) {
+					// 写入期间文件被改（多半是同步盘）：重读一次再合并，别覆盖别的设备写的顺序。
+					if (attempt === 0) continue;
+					throw error;
+				}
+				if (this.pageRoot === root) {
+					this.order = draft;
+					this.loadProblem = null;
+				}
+				return;
+			}
 		});
+	}
+
+	/**
+	 * 读磁盘上某个页面根的顺序。读不出来就抛错：
+	 * 宁可这一次排序写不进去，也不能拿空表覆盖磁盘上已有的顺序。
+	 * 原文一起返回，写入时用它做比对，避免覆盖别的设备刚写的内容。
+	 */
+	private async readRootFromDisk(root: string): Promise<{ raw: string | null; order: OrderMap }> {
+		let raw: string | null;
+		try {
+			raw = await this.adapter.readText(this.path);
+		} catch (error) {
+			throw new Error(`无法读取顺序文件，已跳过写入以免覆盖现有排序：${String(error)}`);
+		}
+		if (raw === null) return { raw: null, order: {} };
+		const roots = parsePluginOrder(raw);
+		const found = roots[root];
+		return { raw, order: found ? Object.assign(Object.create(null) as OrderMap, found) : {} };
 	}
 
 	private enqueue<T>(work: () => Promise<T>): Promise<T> {
@@ -231,8 +284,11 @@ export class PageOrderStore {
 		return result;
 	}
 
-	private async saveRoot(root: string, order: OrderMap, migrating = false): Promise<OrderMap> {
-		const raw = await this.adapter.readText(this.path);
+	/**
+	 * 写回磁盘。走校验写入（暂存 + 读回校验 + 比对原文）：
+	 * 直接截断重写中途失败会留下半个 JSON，那个文件里所有页面根的顺序一起丢。
+	 */
+	private async saveRoot(root: string, order: OrderMap, raw: string | null, migrating = false): Promise<OrderMap> {
 		const roots = parsePluginOrder(raw);
 		// 同步文件可能在迁移读取旧文件期间到达，已有根的顺序优先。
 		if (migrating && roots[root] !== undefined) return roots[root];
@@ -240,8 +296,7 @@ export class PageOrderStore {
 		const content = JSON.stringify({ roots }, null, 2) + "\n";
 		this.writing = true;
 		try {
-			if (migrating) await this.adapter.writeVerifiedText(this.path, content, raw);
-			else await this.adapter.writeText(this.path, content);
+			await this.adapter.writeVerifiedText(this.path, content, raw);
 		} finally {
 			this.writing = false;
 		}

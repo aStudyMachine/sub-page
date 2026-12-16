@@ -45,17 +45,4 @@ export class PageMetadataReader {
 		this.cache.set(key, pending);
 		return pending;
 	}
-
-	/** 批量补齐，供首屏渲染用。单个失败不影响其它节点。 */
-	async readAll(nodes: PageNode[]): Promise<Map<string, PageMetadata>> {
-		const result = new Map<string, PageMetadata>();
-		for (const node of nodes) {
-			try {
-				result.set(node.id, await this.read(node));
-			} catch {
-				result.set(node.id, EMPTY_METADATA);
-			}
-		}
-		return result;
-	}
 }

@@ -4,6 +4,7 @@ import type { Command, MarkdownPostProcessorContext } from "obsidian";
 import { registerCommands } from "../../src/commands";
 import { openPageMenuAt } from "../../src/components/pageContextMenu";
 import { PageOperationService, renderTemplate } from "../../src/core/pageOperationService";
+import { Translator } from "../../src/i18n";
 import type SubPagePlugin from "../../src/main";
 import { PageId } from "../../src/models/pageId";
 import { DEFAULT_SETTINGS } from "../../src/models/settings";
@@ -73,6 +74,7 @@ async function harness(
 	pageRoot = "",
 	excludedFolders: string[] = [],
 	renameIds?: (from: string, to: string) => Promise<void>,
+	t?: (key: string, vars?: Record<string, string>) => string,
 ): Promise<Harness> {
 	const index = new PageIndex();
 	const order = new PageOrderStore(vault, pageRoot, orderPath);
@@ -90,11 +92,37 @@ async function harness(
 		getExcludedFolders: () => excludedFolders,
 		renameIds,
 		refresh,
+		t,
 	});
 	return { vault, index, order, ops, refresh };
 }
 
 const id = (value: string) => value as PageId;
+
+describe("失败文案走 i18n", () => {
+	it("英文界面给出英文原因，不外泄键名", async () => {
+		const translator = new Translator("en");
+		const h = await harness(
+			new FakeVault({ "同名.md": "" }),
+			"",
+			[],
+			undefined,
+			(key, vars) => translator.t(key, vars),
+		);
+		const conflict = await h.ops.createPage(null, "同名");
+		expect(conflict.ok).toBe(false);
+		expect(conflict.ok ? "" : conflict.message).toBe("A page named “同名” already exists here");
+
+		const badName = await h.ops.createPage(null, "a:b");
+		expect(badName.ok ? "" : badName.message).toBe("Name cannot contain :");
+	});
+
+	it("没有翻译器时退回中文兜底", async () => {
+		const h = await harness(new FakeVault({ "同名.md": "" }));
+		const conflict = await h.ops.createPage(null, "同名");
+		expect(conflict.ok ? "" : conflict.message).toBe("同级已经有一个「同名」了");
+	});
+});
 
 describe("外部文件导入", () => {
 	const file = (name: string, ...bytes: number[]) => ({

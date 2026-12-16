@@ -189,4 +189,73 @@ describe("顺序文件读写", () => {
 		expect(seen).toEqual([true]);
 		expect(store.isWriting).toBe(false);
 	});
+
+	it("读盘失败时保留上次读到的顺序，不置空", async () => {
+		const vault = new FakeVault({ [path()]: JSON.stringify({ roots: { "": { "": ["b.md"] } } }) });
+		const store = new PageOrderStore(vault, "", ORDER_FILE_NAME);
+		await store.load();
+		expect(store.getKeys("")).toEqual(["b.md"]);
+		const read = vault.readText.bind(vault);
+		vault.readText = async () => { throw new Error("磁盘被占用"); };
+		const result = await store.load();
+		expect(result.problem).toContain("磁盘被占用");
+		expect(store.getKeys("")).toEqual(["b.md"]);
+		vault.readText = read;
+	});
+
+	it("读盘失败后写入不会抹掉同根下其它作用域的排序", async () => {
+		const vault = new FakeVault({ [path()]: JSON.stringify({ roots: { "": { "": ["a.md"], "Java": ["jvm"] } } }) });
+		const store = new PageOrderStore(vault, "", ORDER_FILE_NAME);
+		await store.load();
+		const read = vault.readText.bind(vault);
+		vault.readText = async () => { throw new Error("磁盘被占用"); };
+		await store.load();
+		vault.readText = read;
+		await store.setKeys("Java", ["jvm", "nio"]);
+		const saved = JSON.parse(vault.content(path())!);
+		expect(saved.roots[""]).toEqual({ "": ["a.md"], "Java": ["jvm", "nio"] });
+	});
+
+	it("写入按读到的原文比对，避免覆盖别处的改动", async () => {
+		const previous = JSON.stringify({ roots: { "": { "": ["a.md"] } } });
+		const vault = new FakeVault({ [path()]: previous });
+		const store = new PageOrderStore(vault, "", ORDER_FILE_NAME);
+		const original = vault.writeVerifiedText.bind(vault);
+		const seen: (string | null)[] = [];
+		vault.writeVerifiedText = async (p, c, before) => {
+			seen.push(before);
+			return original(p, c, before);
+		};
+		await store.setKeys("", ["b.md", "a.md"]);
+		expect(seen).toEqual([previous]);
+	});
+
+	it("写入失败时保留原来的顺序", async () => {
+		const vault = new FakeVault({ [path()]: JSON.stringify({ roots: { "": { "": ["a.md"] } } }) });
+		const store = new PageOrderStore(vault, "", ORDER_FILE_NAME);
+		await store.load();
+		vault.writeVerifiedText = async () => { throw new Error("磁盘不可写"); };
+		await expect(store.setKeys("", ["b.md"])).rejects.toThrow("磁盘不可写");
+		expect(store.getKeys("")).toEqual(["a.md"]);
+	});
+
+	it("写入期间文件被改时重读合并，不覆盖别处的改动", async () => {
+		const vault = new FakeVault({ [path()]: JSON.stringify({ roots: { "": { "": ["a.md"] } } }) });
+		const store = new PageOrderStore(vault, "", ORDER_FILE_NAME);
+		await store.load();
+		const original = vault.writeVerifiedText.bind(vault);
+		let calls = 0;
+		vault.writeVerifiedText = async (p, c, previous) => {
+			calls += 1;
+			if (calls === 1) {
+				// 模拟同步盘在写入前改了文件：比对失败，宿主会拒绝这次写入。
+				await original(p, JSON.stringify({ roots: { "": { "": ["a.md"], "Java": ["jvm"] } } }), previous);
+				throw new Error("文件已变更");
+			}
+			return original(p, c, previous);
+		};
+		await store.setKeys("", ["b.md", "a.md"]);
+		const saved = JSON.parse(vault.content(path())!);
+		expect(saved.roots[""]).toEqual({ "": ["b.md", "a.md"], "Java": ["jvm"] });
+	});
 });

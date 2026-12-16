@@ -1,7 +1,6 @@
 import { PageId } from "../models/pageId";
 import { PageNode, ScanWarning } from "../models/pageNode";
 import { OrderMap } from "../models/pageOrder";
-import { childKey } from "./pageOperationService";
 
 export interface OrphanEntry {
 	/** 这个条目登记在哪个作用域下，`""` 表示根。 */
@@ -35,7 +34,7 @@ export interface StructureInput {
 export function collectStructureIssues(input: StructureInput): StructureReport {
 	const orphans: OrphanEntry[] = [];
 	for (const [scope, keys] of Object.entries(input.order)) {
-		const existing = new Set(input.getChildren(scope === "" ? null : (scope as PageId)).map(childKey));
+		const existing = new Set(input.getChildren(scope === "" ? null : (scope as PageId)).map((node) => node.key));
 		for (const key of keys) {
 			if (!existing.has(key)) orphans.push({ scope, key });
 		}

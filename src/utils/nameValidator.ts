@@ -60,7 +60,7 @@ export function isScannableName(name: string): boolean {
 
 export function isImportableFileName(name: string): boolean {
 	return isScannableName(name) && name === name.trim() && !/^[.]|[.]$/.test(name) &&
-		!RESERVED.test(name.split(".")[0]!.trimEnd()) &&
+		!RESERVED.test(name.split(".")[0].trimEnd()) &&
 		fileNameEncoder.encode(name).length <= MAX_FILE_NAME_BYTES;
 }
 

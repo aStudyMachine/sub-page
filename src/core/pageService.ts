@@ -1,3 +1,4 @@
+import { translate } from "../i18n";
 import { VaultAdapter, VaultEvent } from "../adapters/vaultAdapter";
 import { PageId } from "../models/pageId";
 import { PageMetadata } from "../models/pageMetadata";
@@ -90,7 +91,7 @@ export class PageService {
 			run: (action) => this.enqueueWrite(async () => {
 				if (version !== this.rootVersion) {
 					return { ok: false, reason: "page-root-changed",
-						message: this.deps.t?.("error.pageRootChanged") ?? "页面根已切换，请重新打开操作" };
+						message: translate(this.deps.t, "error.pageRootChanged") };
 				}
 				return action();
 			}),

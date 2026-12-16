@@ -61,6 +61,34 @@ async function openTree(
 	const leaf = { app: { workspace, loadLocalStorage: () => true } } as unknown as WorkspaceLeaf;
 	const view = new PageTreeView(leaf, plugin);
 	const rows: { id: PageId; current: boolean }[] = [];
+	// 行的类与滚动次数单独记：rows 的形状有别的用例在断言，不能往里塞字段。
+	const rowClasses = new Map<PageId, Set<string>>();
+	const rowScrolls = new Map<PageId, number>();
+	const rowEl = (row: { id: PageId; current: boolean }) => ({
+		ownerDocument: { activeElement: null },
+		getAttribute: () => row.id,
+		toggleClass: (name: string, enabled: boolean) => {
+			if (name === "is-current") row.current = enabled;
+			const classes = rowClasses.get(row.id) ?? new Set<string>();
+			if (enabled) classes.add(name);
+			else classes.delete(name);
+			rowClasses.set(row.id, classes);
+		},
+		setAttribute: () => {},
+		focus: () => {},
+		addClass: (name: string) => {
+			const classes = rowClasses.get(row.id) ?? new Set<string>();
+			classes.add(name);
+			rowClasses.set(row.id, classes);
+		},
+		removeClass: (name: string) => {
+			rowClasses.get(row.id)?.delete(name);
+		},
+		hasClass: (name: string) => rowClasses.get(row.id)?.has(name) ?? false,
+		scrollIntoView: () => {
+			rowScrolls.set(row.id, (rowScrolls.get(row.id) ?? 0) + 1);
+		},
+	});
 	Object.assign(view, {
 		buildChrome: () => {},
 		listEl: {
@@ -69,16 +97,13 @@ async function openTree(
 			children: [],
 			empty: () => { rows.length = 0; },
 			removeClass: () => {},
-			querySelectorAll: () => rows.map((row) => ({
-				ownerDocument: { activeElement: null },
-				getAttribute: () => row.id,
-				toggleClass: (name: string, enabled: boolean) => {
-					if (name === "is-current") row.current = enabled;
-				},
-				setAttribute: () => {},
-				focus: () => {},
-			})),
-			querySelector: () => null,
+			querySelectorAll: () => rows.map(rowEl),
+			querySelector: (selector: string) => {
+				const match = /data-id="([^"]*)"/.exec(selector);
+				if (!match) return null;
+				const row = rows.find((item) => item.id === match[1]);
+				return row ? rowEl(row) : null;
+			},
 		},
 		appendRow: (node: PageNode, options: { current: boolean }) => rows.push({ id: node.id, current: options.current }),
 		renderEmptyState: () => {},
@@ -91,6 +116,8 @@ async function openTree(
 		saved: () => [...saved],
 		setCalls: () => setCalls,
 		setSaved: (ids: string[]) => { saved = new Set(ids); },
+		rowClasses: (id: PageId) => [...(rowClasses.get(id) ?? [])],
+		rowScrolls: (id: PageId) => rowScrolls.get(id) ?? 0,
 		movePage,
 		openFile,
 		clickFolder: (selector: ".sp-twisty" | ".sp-icon" | null = null) => view["onRowClick"](
@@ -181,6 +208,22 @@ it("首次重绘保留折叠状态，切换笔记和主动定位仍会展开祖�
 	expect(tree.saved()).toEqual([]);
 	tree.view.revealCurrent();
 	expect(tree.rows).toContainEqual({ id: note.id, current: true });
+});
+
+it("定位指定页面会展开祖先链、滚动到该行并短暂高亮", async () => {
+	const tree = await openTree([]);
+	tree.view.revealPage(note.id);
+	expect(tree.saved()).toEqual([folder.id]);
+	expect(tree.rows.map((row) => row.id)).toContain(note.id);
+	expect(tree.rowScrolls(note.id)).toBe(1);
+	expect(tree.rowClasses(note.id)).toContain("is-revealed");
+});
+
+it("定位树里没有的页面时不动任何状态", async () => {
+	const tree = await openTree([]);
+	tree.view.revealPage("missing" as PageId);
+	expect(tree.saved()).toEqual([]);
+	expect(tree.rows.map((row) => row.id)).not.toContain("missing");
 });
 
 it("重绘只读设置不回写：构造时设置为空也不会把空展开态洗掉", async () => {
@@ -321,12 +364,12 @@ it("展开折叠原位切换父行箭头且不重建父行 DOM，metadata 刷新
 	vi.stubGlobal("createDiv", (opts?: { cls?: string; attr?: Record<string, string>; text?: string }) => makeEl("div", opts));
 	try {
 		const fullParent: PageNode = {
-			id: parent.id!, title: "JVM", kind: "parent", filePath: parent.filePath!,
+			id: parent.id!, title: "JVM", kind: "parent", filePath: parent.filePath!, key: "jvm",
 			folderPath: "jvm", parentId: null, depth: 1, childIds: [note.id],
 			descendantCount: 1, attachmentCount: 0, metadata: {}, modifiedAt: 0, createdAt: 0,
 		};
 		const fullNote: PageNode = {
-			id: note.id, title: "GC", kind: "leaf", filePath: note.filePath,
+			id: note.id, title: "GC", kind: "leaf", filePath: note.filePath, key: "gc.md",
 			folderPath: "jvm", parentId: parent.id!, depth: 2, childIds: [],
 			descendantCount: 0, attachmentCount: 0, metadata: {}, modifiedAt: 0, createdAt: 0,
 		};

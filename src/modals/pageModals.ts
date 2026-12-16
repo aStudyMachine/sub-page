@@ -1,7 +1,8 @@
 import { App, Modal, Notice, Setting, TextComponent } from "obsidian";
+import { nameProblemKey } from "../i18n";
 import { PageId } from "../models/pageId";
 import { isFolderNode, PageNode } from "../models/pageNode";
-import { checkName, isImportableFileName } from "../utils/nameValidator";
+import { checkName, isImportableFileName, NameProblem } from "../utils/nameValidator";
 import { fileExtension } from "../utils/pathUtils";
 import type { DeleteOptions, PageOperationService } from "../core/pageOperationService";
 import type SubPagePlugin from "../main";
@@ -104,30 +105,11 @@ function nameProblem(plugin: SubPagePlugin, existing: PageNode[], value: string,
 
 export function localizedNameProblem(
 	plugin: SubPagePlugin,
-	problem: string | undefined,
+	problem: NameProblem | undefined,
 	detail?: string,
 ): string {
-	const key = problemKey(problem);
+	const key = nameProblemKey(problem);
 	return plugin.t(key, { detail: detail ?? "" }) === key ? plugin.t("error.invalidName") : plugin.t(key, { detail: detail ?? "" });
-}
-
-function problemKey(problem: string | undefined): string {
-	switch (problem) {
-		case "empty":
-			return "error.name.empty";
-		case "too-long":
-			return "error.name.tooLong";
-		case "illegal-char":
-			return "error.name.illegalChar";
-		case "dot-name":
-			return "error.name.dotName";
-		case "edge-dot-or-space":
-			return "error.name.edge";
-		case "reserved":
-			return "error.name.reserved";
-		default:
-			return "error.invalidName";
-	}
 }
 
 export interface CreateModalOptions {

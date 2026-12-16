@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { childIdOf, isFileId, isRootScope, nameOf, scopeOf, toPageId } from "../../src/models/pageId";
+import { childIdOf, isRootScope, toPageId } from "../../src/models/pageId";
 import { isSameOrDescendantPath, joinPath, normalizePath } from "../../src/utils/pathUtils";
 
 describe("page id", () => {
@@ -7,23 +7,14 @@ describe("page id", () => {
 		expect(toPageId("/Java//jvm/")).toBe("Java/jvm");
 	});
 
-	it("文件名 id 保留 .md，目录 id 不保留", () => {
-		expect(isFileId(toPageId("Java/jvm/堆内存.md"))).toBe(true);
-		expect(isFileId(toPageId("项目A"))).toBe(false);
-	});
-
-	it("显示名去掉扩展名", () => {
-		expect(nameOf(toPageId("Java/jvm/堆内存.md"))).toBe("堆内存");
-		expect(nameOf(toPageId("项目A"))).toBe("项目A");
+	it("去掉页面根前缀并保留笔记或附件的完整文件名", () => {
+		expect(toPageId("Java/jvm/堆内存.md", "/java/")).toBe("jvm/堆内存.md");
+		expect(toPageId("Java\\jvm\\截图.PNG", "java\\jvm")).toBe("截图.PNG");
+		expect(toPageId("JavaScript/脚本.md", "Java")).toBe("JavaScript/脚本.md");
 	});
 
 	it("同名目录与同名文件是不同的 id", () => {
 		expect(toPageId("项目A")).not.toBe(toPageId("项目A.md"));
-	});
-
-	it("作用域是父目录", () => {
-		expect(scopeOf(toPageId("Java/jvm/堆内存.md"))).toBe("Java/jvm");
-		expect(scopeOf(toPageId("首页.md"))).toBe("");
 	});
 
 	it("空 id 表示根作用域", () => {

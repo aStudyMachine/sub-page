@@ -11,6 +11,7 @@ function node(id: string, parentId: string | null, childIds: string[] = []): Pag
 		depth: id.split("/").length - 1,
 		parentId: parentId as PageId | null,
 		childIds: childIds as PageId[],
+		key: `${id}.md`,
 		filePath: `${id}.md`,
 		folderPath: id,
 metadata: {},

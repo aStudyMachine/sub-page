@@ -1,4 +1,6 @@
 export type LanguageSetting = "auto" | "zh" | "en";
+import type { NameProblem } from "./utils/nameValidator";
+
 export type Language = "zh" | "en";
 
 export function detectObsidianLanguage(uiLanguage: string | undefined): Language {
@@ -53,6 +55,7 @@ const ZH: Record<string, string> = {
 	"menu.moveTop": "移到最前",
 	"menu.moveBottom": "移到最后",
 	"menu.revealInExplorer": "在文件资源管理器中显示",
+	"menu.revealInTree": "在子页面面板中定位当前文件",
 
 	"action.newPage": "新建页面",
 	"action.chooseRoot": "选择页面根目录",
@@ -116,6 +119,41 @@ const ZH: Record<string, string> = {
 	"error.name.reserved": "这是系统保留名，换一个",
 	"error.moveIntoSelf": "不能移动到它自己下面",
 	"error.moveIntoDescendant": "不能移动到自己的子页面里",
+	"error.pageNotIndexed": "页面不在索引里，请先重建索引",
+	"error.parentNotIndexed": "父页面不在索引里，请先重建索引",
+	"error.targetNotIndexed": "目标不在索引里，请先重建索引",
+	"error.pageNotInOrder": "页面不在当前顺序里",
+	"error.siblingNameConflict": "同级已经有一个「{title}」了",
+	"error.pairedNameConflict": "子页面不能与配对笔记「{title}」同名",
+	"error.targetNameConflict": "目标位置已经有「{title}」了",
+	"error.createFailed": "创建页面失败：{detail}",
+	"error.importFailed": "导入失败：{detail}",
+	"error.renameFailed": "重命名失败：{detail}",
+	"error.renameRolledBack": "重命名失败（已回滚）：{detail}",
+	"error.moveFailed": "移动失败：{detail}",
+	"error.deleteFailed": "删除失败：{detail}",
+	"error.operationFailed": "操作失败：{detail}",
+	"error.operationFailedRollback": "操作失败：{detail}。恢复失败：{detail2}",
+	"error.pairFailed": "配对失败：{detail}",
+	"error.unpairFailed": "解除配对失败：{detail}",
+	"error.pairDepthExceeded": "同名目录超出页面树扫描范围，无法配对",
+	"error.pairInProgress": "此页面正在变更配对",
+	"error.pairFolderNotEmpty": "同名目录内已有内容，无法自动配对",
+	"error.sameNameNoteExists": "这个目录已经有同名笔记了",
+	"error.autoCollapsePair": "已开启自动还原，请先添加子页面再配对",
+	"error.moveIntoSelfOrDescendant": "不能把页面移到它自己或它的子页面里",
+	"error.onlyParentUnpair": "只有父页面可以解除配对",
+	"error.folderNotEmpty": "目录内仍有其他文件或子目录",
+	"error.folderContentChanged": "目录内容已变更",
+	"error.noteMovedRestoreFailed": "笔记已移至 {target}，恢复失败：{detail}",
+	"warning.orderNotSaved": "笔记已移出，手动顺序未写入：{detail}",
+	"block.warn.unparsableLine": "无法解析这一行：{detail}",
+	"block.warn.unknownKey": "不认识的键：{detail}",
+	"block.warn.viewValue": "view 只能是 list 或 card，收到 “{detail}”",
+	"block.warn.sortValue": "sort 只能是 name / created / modified / manual，收到 “{detail}”",
+	"block.warn.booleanValue": "{key} 只能是 true 或 false，收到 “{detail}”",
+	"block.warn.positiveInteger": "{key} 需要是正整数，收到 “{detail}”",
+	"block.warn.nonNegativeInteger": "{key} 需要是非负整数，收到 “{detail}”",
 	"block.empty": "这个页面还没有子页面",
 	"block.notAPage": "这里不是页面目录，无法列出子页面",
 	"block.notParent": "这篇笔记还不是父页面，没有可以列出的子页面",
@@ -225,6 +263,7 @@ const EN: Record<string, string> = {
 	"menu.moveTop": "Move to top",
 	"menu.moveBottom": "Move to bottom",
 	"menu.revealInExplorer": "Show in system explorer",
+	"menu.revealInTree": "Reveal current file in sub page panel",
 
 	"action.newPage": "New page",
 	"action.chooseRoot": "Choose page root",
@@ -288,6 +327,41 @@ const EN: Record<string, string> = {
 	"error.name.reserved": "That name is reserved by the system",
 	"error.moveIntoSelf": "Cannot move a page into itself",
 	"error.moveIntoDescendant": "Cannot move a page into its own sub page",
+	"error.pageNotIndexed": "The page is not in the index. Rebuild the index first.",
+	"error.parentNotIndexed": "The parent page is not in the index. Rebuild the index first.",
+	"error.targetNotIndexed": "The target is not in the index. Rebuild the index first.",
+	"error.pageNotInOrder": "The page is not in the current order",
+	"error.siblingNameConflict": "A page named “{title}” already exists here",
+	"error.pairedNameConflict": "A sub page cannot share the paired note’s name “{title}”",
+	"error.targetNameConflict": "“{title}” already exists at the destination",
+	"error.createFailed": "Could not create the page: {detail}",
+	"error.importFailed": "Import failed: {detail}",
+	"error.renameFailed": "Rename failed: {detail}",
+	"error.renameRolledBack": "Rename failed (rolled back): {detail}",
+	"error.moveFailed": "Move failed: {detail}",
+	"error.deleteFailed": "Delete failed: {detail}",
+	"error.operationFailed": "Operation failed: {detail}",
+	"error.operationFailedRollback": "Operation failed: {detail}. Restore failed: {detail2}",
+	"error.pairFailed": "Pairing failed: {detail}",
+	"error.unpairFailed": "Unpairing failed: {detail}",
+	"error.pairDepthExceeded": "A folder with the same name is beyond the page tree depth limit and cannot be paired",
+	"error.pairInProgress": "This page is being paired right now",
+	"error.pairFolderNotEmpty": "The folder with the same name already has content and cannot be paired automatically",
+	"error.sameNameNoteExists": "This folder already has a note with the same name",
+	"error.autoCollapsePair": "Auto restore is on. Add a sub page before pairing",
+	"error.moveIntoSelfOrDescendant": "A page cannot be moved into itself or one of its sub pages",
+	"error.onlyParentUnpair": "Only a parent page can be unpaired",
+	"error.folderNotEmpty": "The folder still has other files or sub folders",
+	"error.folderContentChanged": "The folder contents changed",
+	"error.noteMovedRestoreFailed": "The note was moved to {target}, but restoring it failed: {detail}",
+	"warning.orderNotSaved": "The note was moved out, but the manual order was not saved: {detail}",
+	"block.warn.unparsableLine": "Cannot parse this line: {detail}",
+	"block.warn.unknownKey": "Unknown key: {detail}",
+	"block.warn.viewValue": "view can only be list or card, got “{detail}”",
+	"block.warn.sortValue": "sort can only be name / created / modified / manual, got “{detail}”",
+	"block.warn.booleanValue": "{key} can only be true or false, got “{detail}”",
+	"block.warn.positiveInteger": "{key} must be a positive integer, got “{detail}”",
+	"block.warn.nonNegativeInteger": "{key} must be a non-negative integer, got “{detail}”",
 	"block.empty": "This page has no sub pages yet",
 	"block.notAPage": "This folder is not a page, cannot list sub pages",
 "block.notParent": "This note is not a parent page yet, so it has no sub pages",
@@ -364,6 +438,54 @@ const TABLES: Record<Language, Record<string, string>> = { zh: ZH, en: EN };
 /** 供测试用：两套表的键必须完全一致，漏一个就会在界面上显示成键名。 */
 export function translationKeys(): { zh: string[]; en: string[] } {
 	return { zh: Object.keys(ZH).sort(), en: Object.keys(EN).sort() };
+}
+
+/** 取中文文案。给没有装翻译器的调用方兜底用 —— 中文表是唯一一份中文来源。 */
+export function zhText(key: string, vars?: Record<string, string | number>): string {
+	const text = ZH[key] ?? key;
+	if (!vars) return text;
+	return text.replace(/\{(\w+)\}/g, (match, name: string) =>
+		vars[name] === undefined ? match : String(vars[name]),
+	);
+}
+
+/**
+ * 取文案：能翻就翻，翻不出来退到中文表。
+ *
+ * 翻译器缺键时会原样返回键名，这时不能把键名显示给用户。
+ * 中文只留一份（ZH 表），调用点不再抄兜底串。
+ */
+export function translate(
+	t: ((key: string, vars?: Record<string, string>) => string) | undefined,
+	key: string,
+	vars?: Record<string, string>,
+): string {
+	const translated = t?.(key, vars);
+	if (translated !== undefined && translated !== key) return translated;
+	return zhText(key, vars);
+}
+
+/**
+ * 名称问题 → 文案键。core 与弹窗共用一份映射，
+ * 否则两边各写一套，改了键名只会改到一半。
+ */
+export function nameProblemKey(problem: NameProblem | undefined): string {
+	switch (problem) {
+		case "empty":
+			return "error.name.empty";
+		case "too-long":
+			return "error.name.tooLong";
+		case "illegal-char":
+			return "error.name.illegalChar";
+		case "dot-name":
+			return "error.name.dotName";
+		case "edge-dot-or-space":
+			return "error.name.edge";
+		case "reserved":
+			return "error.name.reserved";
+		default:
+			return "error.invalidName";
+	}
 }
 
 export class Translator {

@@ -8,6 +8,12 @@ export interface PageNode {
 	kind: NodeKind;
 	/** 笔记去掉 .md，附件保留完整文件名，目录取最后一段。 */
 	title: string;
+	/**
+	 * 这个节点在父作用域顺序文件里的键：叶子与附件是完整文件名，目录是目录名。
+	 * 扫描时算出来就带着走 —— 顺序文件、排序、结构检查都要用它，
+	 * 各处自己按路径重算一遍必然会长出第二套实现。
+	 */
+	key: string;
 	depth: number;
 	/** null 表示直接挂在页面根下。 */
 	parentId: PageId | null;

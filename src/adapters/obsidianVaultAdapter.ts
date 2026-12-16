@@ -1,4 +1,4 @@
-import { App, CapacitorAdapter, FileSystemAdapter, TAbstractFile, TFile, TFolder, normalizePath as obsidianNormalize } from "obsidian";
+import { App, CapacitorAdapter, FileSystemAdapter, TAbstractFile, TFile, TFolder, Vault, normalizePath as obsidianNormalize } from "obsidian";
 import {
 	FileEntry,
 	FolderEntry,
@@ -169,23 +169,45 @@ export class ObsidianVaultAdapter implements VaultAdapter {
 
 	private async renameWithLinks(target: TAbstractFile, to: string): Promise<void> {
 		const vault = this.app.vault;
+		const source = target.path;
 		const destination = normalizePath(to);
 		await this.app.fileManager.renameFile(target, destination);
+		// 宿主同步改好了目标对象的路径：改名当场完成，不用再等事件。
 		if (target.path === destination) return;
+		if (await this.waitForRename(vault, target, source, destination)) return;
+		throw new Error(`未能确认笔记已移至：${destination}`);
+	}
 
-		// 已有链接更新时，宿主可能只将重命名入队就返回。
-		await new Promise<void>((resolve, reject) => {
+	/**
+	 * 等宿主确认改名。
+	 *
+	 * 宿主更新链接时可能只把重命名入队就返回，事件会晚到。
+	 * 超时不能直接判失败：那样界面会报「失败」而磁盘上其实已经改好了，
+	 * 父页面的回滚还会造出反向的半改名状态。
+	 * 所以超时后再按路径复核一会儿，确认确实没改名才报失败。
+	 */
+	private async waitForRename(vault: Vault, target: TAbstractFile, source: string, destination: string): Promise<boolean> {
+		const confirmed = await new Promise<boolean>((resolve) => {
 			const ref = vault.on("rename", (file) => {
+				// 只认目标对象自己：别的文件凑巧改到同名路径不算这次改名。
 				if (file !== target || file.path !== destination) return;
 				window.clearTimeout(timer);
 				vault.offref(ref);
-				resolve();
+				resolve(true);
 			});
 			const timer = window.setTimeout(() => {
 				vault.offref(ref);
-				reject(new Error(`未能确认笔记已移至：${destination}`));
+				resolve(false);
 			}, 10_000);
 		});
+		if (confirmed) return true;
+		for (let attempt = 0; attempt < 5; attempt += 1) {
+			await new Promise((resolve) => window.setTimeout(resolve, 400));
+			// 宿主改完会把目标对象的路径改成新路径。
+			if (target.path === destination) return true;
+			if (!vault.getAbstractFileByPath(source) && vault.getAbstractFileByPath(destination)) return true;
+		}
+		return false;
 	}
 
 	async trash(path: string): Promise<void> {

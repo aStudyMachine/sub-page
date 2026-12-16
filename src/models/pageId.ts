@@ -1,4 +1,4 @@
-import { basename, joinPath, normalizePath, stripExtension } from "../utils/pathUtils";
+import { joinPath, normalizePath } from "../utils/pathUtils";
 
 /**
  * 页面标识。刻意做成不透明品牌类型：业务代码不该解析它的内部结构，
@@ -15,32 +15,15 @@ export type PageId = string & { readonly __brand: "PageId" };
 
 export const ROOT_SCOPE = "" as PageId;
 
-export function toPageId(raw: string): PageId {
-	return normalizePath(raw) as PageId;
+export function toPageId(vaultPath: string, pageRoot = ""): PageId {
+	const path = normalizePath(vaultPath);
+	const root = normalizePath(pageRoot);
+	const underRoot = root !== "" && path.toLowerCase().startsWith(root.toLowerCase() + "/");
+	return (underRoot ? path.slice(root.length + 1) : path) as PageId;
 }
 
 export function isRootScope(id: PageId | null | undefined): boolean {
 	return !id || id === ROOT_SCOPE;
-}
-
-/** 节点的显示名：文件节点去掉 .md，目录节点取最后一段。 */
-export function nameOf(id: PageId): string {
-	return stripExtension(basename(id));
-}
-
-/** id 的最后一段，保留扩展名，用于构造 vault 路径。 */
-export function keyOf(id: PageId): string {
-	return basename(id);
-}
-
-/** id 是否代表一个文件（叶子页面）。 */
-export function isFileId(id: PageId): boolean {
-	return /.md$/i.test(id);
-}
-
-export function scopeOf(id: PageId): PageId {
-	const parent = id.slice(0, Math.max(0, id.lastIndexOf("/")));
-	return parent as PageId;
 }
 
 export function childIdOf(parent: PageId | null, name: string): PageId {
