@@ -52,6 +52,7 @@ npm test           # Vitest，无需启动 Obsidian
 npm run test:e2e   # CDP 驱动真实 Obsidian，界面验收（环境不具备时跳过）
 npm run test:e2e:strict # 同上，环境不具备即失败；发版前用这个
 npm run release:check  # 在本地运行发布工作流的版本检查和审阅守卫
+npm run check:docs  # 校验文档里的相对链接与标题锚点
 npm run build      # tsc --noEmit + 打包
 npm run perf       # 规模基线（默认跳过）
 ```

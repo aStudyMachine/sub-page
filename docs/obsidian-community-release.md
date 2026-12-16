@@ -12,6 +12,8 @@
 
 **Review branch** 扫描候选 SHA 的源代码和依赖。**Build verification** 在正式评审中重建源码并比对 GitHub Release 资产。打标签前，用同一 SHA 的干净构建与 GitHub dry run 核对三个资产的校验和。 [条目管理指南](https://docs.obsidian.md/community-directory/manage-entry)
 
+条目管理页固定是 `https://community.obsidian.md/account/plugins/sub-page`，`dev.obsidian.md` 这个域名已不存在。扫描在服务端异步执行，触发后用后台轮询读目标版本的状态行，不要重复点按钮。 [门户扫描要自己轮询](agent-lessons.md#56-门户扫描要自己轮询别等人来催)
+
 `Pending` 和 “A scan has been queued” 表示进入队列。**Check for new releases** 可能跳到确认页。返回条目页刷新，按版本或候选 SHA 打开对应报告。Warning 和 Recommendation 可逐项评估。主动删除页面遵循宿主偏好，自动清理空目录固定走库内回收站以便恢复，剪贴板写入由用户操作触发。修复正式版的 Error 需要升版。 [空目录清理决策](adr/0005-host-api-only.md) [首次提交指南](https://docs.obsidian.md/Plugins/Releasing/Submit%20your%20plugin)
 
 ## 构建证明

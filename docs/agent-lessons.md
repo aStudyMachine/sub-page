@@ -253,6 +253,10 @@ Obsidian 1.15.1 的 `FileManager.trashFile()` 在系统回收失败时返回 `fa
 
 首发时 Orca 内置浏览器使用独立配置，打开了未登录页。浏览器扩展的本地监听又遇到 Windows `os error 10013`。切换到已有登录态的 Chrome 后可继续。使用 bsk 协作模式操作门户时，导航使用当前观察的 `observation_id`，元素操作取同次观察的 `ref` 和 `context`。遇到观察过期，先重新同步并读清当前页面，避免重复提交评审。评审排队后的定位方法见 [门户评审](obsidian-community-release.md#门户评审)。
 
+可执行的顺序：先 `bsk cooperate sync --session <id>` 取回本轮的 `observation_id` 与 `context_id`，再用 `bsk step --action click --params '{"ref":"@eN"}' --observation <obs> --context <ctx> --session <id>` 点元素；`bsk reload` 同样必须带 `--observation` 与 `--context`。直接 `bsk click @eN` 或不带观察参数的 `reload` 会报「the control context no longer belongs to the current document」或「this action needs an explicit current observation」。元素引用来自 observe 输出的 `@eN`，每次页面变化后都要重新 observe，旧引用会失效。
+
+门户条目管理页是 `https://community.obsidian.md/account/plugins/sub-page`。`dev.obsidian.md` 这个域名已不存在（DoH 返回 NXDOMAIN），访问只会卡在握手失败，不要再当入口试。
+
 ### 5.2 正式构建要在公开发布前核对 dry run
 
 原流程打印校验和后直接创建 Release，默认分支推进或重新构建变化都可能使实际资产偏离验收结果。工作流在公开前校验标签指向本次 SHA，并将三个文件的校验和清单与 dry run 比对。下载后逐项核验字节与构建证明。见 [发布工作流](../.github/workflows/release.yml) 和 [校验脚本](../scripts/release-checksums.mjs)。
@@ -263,7 +267,7 @@ Obsidian 1.15.1 的 `FileManager.trashFile()` 在系统回收失败时返回 `fa
 
 **根因**：那一页只是排队回执，评审在服务端异步执行；回执页不会随扫描进度更新，结果写在 dashboard 的 **Reviews** 列表里。
 
-**对策**：按钮点一次就够，之后回 dashboard 看 Reviews 列表，出现目标版本行且状态为 `Completed` 再读报告。重复点不会加速，还可能重复入队。0.1.2 的扫描在排队后约十分钟完成，期间刷新回执页没有任何信息量。
+**对策**：按钮点一次就够，之后回 dashboard 看 Reviews 列表，出现目标版本行且状态为 `Completed` 再读报告。重复点不会加速，还可能重复入队。0.1.2 的扫描在排队后约十分钟完成，期间刷新回执页没有任何信息量。状态变化要主动轮询，见 §5.6。
 
 ### 5.4 bsk 守护进程连不上扩展的两种原因
 
@@ -287,7 +291,15 @@ Obsidian 1.15.1 的 `FileManager.trashFile()` 在系统回收失败时返回 `fa
 
 同类的发布守卫问题：0.1.4 的动画最初直接修改 `.style.overflowY`，单测和打包都会通过，发版守卫仍会报错。用 CSS 类管理裁切后，从候选开始就运行 `npm run release:check`；门户对候选 SHA 的评审仍走独立门禁。见 [发布检查脚本](../scripts/release-check.mjs)。
 
-### 5.6 评审守卫计数要用声明行正则
+### 5.6 门户扫描要自己轮询，别等人来催
+
+**现象**：预审扫描已经 `Completed`，却还停在原地不动，用户在两轮后问「扫描已经完成了，你为什么还没有动作？你没有定时刷新浏览器的插件页吗」。
+
+**根因**：没有轮询机制。门户扫描是服务端异步队列，页面不会自己更新，只能靠主动刷新去读状态。没有后台轮询时，等待时间是纯粹的空转，而且要靠用户来提醒才发现。
+
+**对策**：点完触发扫描的按钮后，立刻起一个后台轮询循环，每轮重新同步观察、刷新、读目标版本的状态行，状态变化就输出，`Completed` 或 `Error` 即退出。预审和正式评审各排一次队，0.2.1 的预审排队约六分钟、正式评审约四分钟。这段时间不要干等，也不要重复点按钮。等待期间先把合并、打标签、文档这些不依赖评审结果的活干完。
+
+### 5.7 评审守卫计数要用声明行正则
 
 统计 `!important` 声明数要用声明行正则 `grep -cE '^[[:space:]]*[a-z-]+[[:space:]]*:.*!important'`，普通 grep 会把同一行的多处声明重复计数。
 

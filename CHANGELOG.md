@@ -62,4 +62,4 @@
 
 ## [0.0.1] - 2026-11-16
 
-内部版本，插件骨架、页面树、扫描与索引、写操作、正文子页面块与手动排序的完整说明见[版本说明](docs/release-notes/0.0.1.md)。其中描述的顺序文件 `.subpage-order.json` 已被 `order.json` 取代，见 [ADR-0004](docs/adr/0004-order-file.md)。
+内部版本，未公开发布。首个可用版本：插件骨架、页面树、扫描与索引、写操作、正文子页面块与手动排序。其中描述的顺序文件 `.subpage-order.json` 已被 `order.json` 取代，见 [ADR-0004](docs/adr/0004-order-file.md)。
