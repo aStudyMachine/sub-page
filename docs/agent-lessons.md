@@ -268,7 +268,6 @@ Obsidian 1.15.1 的 FileManager.trashFile() 在系统回收失败时返回 false
 
 **对策**：等事件之外再加一层按路径的复核：超时后轮询几次，宿主改完会把目标对象的 `path` 改成新路径，旧路径查不到、新路径查得到也算改名成功；确认确实没改名才报失败。见 [宿主适配层](../src/adapters/obsidianVaultAdapter.ts) 与 [适配层测试](../tests/unit/obsidianVaultAdapter.test.ts)。
 
-
 ### 2.40 侧栏刷新别做全量 DOM 操作
 
 **现象**：万页库里保存一篇笔记或拖动文件，侧栏会卡一下。
@@ -276,3 +275,11 @@ Obsidian 1.15.1 的 FileManager.trashFile() 在系统回收失败时返回 false
 **根因**：几处每帧或每次渲染都要扫全表的操作叠在一起 —— 找路径时遍历全部节点、dragover 每次把所有行的标记摘一遍、焦点环每次把所有行的 tabindex 重写一遍。它们单看都不慢，加起来就是每次刷新几十毫秒。
 
 **对策**：查找走索引（路径 → 节点 id 的 Map）；标记只记自己标过的那一两行，撤销时只动它们；焦点环只改上一行和当前行；搜索输入加防抖，连续按键只算最后一次。注意别把「线性查找」改成「每次渲染重建 Map」—— 万行规模下建表比查一次表更贵。见 [页面索引](../src/repository/pageIndex.ts)、[拖拽控制器](../src/components/dragController.ts) 与 [侧栏视图](../src/views/pageTreeView.ts)。
+
+### 2.41 中文文案只留一份，core 层不要抄兜底
+
+**现象**：英文界面下失败原因显示中文；同一句中文散落在多处，改文案要改好几处。
+
+**根因**：core 层直接写死中文字符串当提示，i18n 表里又有一份；两处各改各的，时间久了就对不上。
+
+**对策**：core 层只给键，取文案统一走 `plugin.t("key")`；没有翻译器时退回中文表（`zhText`），中文表是唯一一份中文来源，调用点不再抄兜底。名称问题这类「值 → 键」的映射也抽成一份共享函数，core 与弹窗共用。见 [文案表](../src/i18n.ts)、[页面操作服务](../src/core/pageOperationService.ts) 与 [操作服务测试](../tests/unit/pageOperationService.test.ts)。

@@ -4,7 +4,7 @@ import { EMPTY_METADATA } from "../models/pageMetadata";
 import { isPageNode, NodeKind, PageNode, PageTreeSnapshot, ScanWarning } from "../models/pageNode";
 import { OrderMap, orderChildren } from "../models/pageOrder";
 import { naturalCompare } from "../utils/naturalSort";
-import { basename, isMarkdownFile, isSameOrDescendantPath, normalizePath, pathDepth, stripExtension } from "../utils/pathUtils";
+import { basename, isMarkdownFile, normalizePath, stripExtension } from "../utils/pathUtils";
 
 export interface ScanOptions {
 	/** 作用域 → 子项 key 顺序；缺省时全部按名称自然排序。 */
@@ -160,6 +160,7 @@ export async function scan(adapter: VaultAdapter, pageRoot: string, options: Sca
 				id: child.id,
 				kind: child.kind,
 				title: child.title,
+				key: child.key,
 				depth,
 				parentId,
 				childIds: descendants.ids,
@@ -211,15 +212,4 @@ function checkNameConflicts(names: string[], folderPath: string, warnings: ScanW
 		}
 		seen.set(lowered, name);
 	}
-}
-
-export function isInsidePageRoot(path: string, pageRoot: string): boolean {
-	return isSameOrDescendantPath(path, pageRoot);
-}
-
-export function depthOf(pageRoot: string, path: string): number {
-	const normalizedRoot = normalizePath(pageRoot);
-	const normalizedPath = normalizePath(path);
-	const relative = normalizedRoot === "" ? normalizedPath : normalizedPath.slice(normalizedRoot.length + 1);
-	return pathDepth(relative);
 }

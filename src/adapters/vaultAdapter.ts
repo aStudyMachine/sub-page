@@ -1,5 +1,3 @@
-import { PageId } from "../models/pageId";
-
 /**
  * 适配层接口：全项目与宿主文件系统的唯一接触点，也是唯一的测试接缝。
  * 上层的扫描器、索引、顺序存储、操作服务只依赖这个接口。
@@ -67,8 +65,4 @@ export interface VaultAdapter {
 	readFrontMatter(path: string): Promise<Record<string, unknown> | null>;
 	updateFrontMatter(path: string, mutate: (frontmatter: Record<string, unknown>) => void): Promise<void>;
 	subscribe(handler: (event: VaultEvent) => void): () => void;
-}
-
-export function pageIdOfPath(relativePath: string): PageId {
-	return relativePath as PageId;
 }

@@ -21,6 +21,15 @@ describe("扫描：页面、分组与附件", () => {
 		expect(snapshot.folderCount).toBe(3);
 	});
 
+	it("节点带着顺序文件里的键：叶子是文件名，目录是目录名", async () => {
+		const vault = new FakeVault({ "项目A/项目A.md": "", "项目A/需求.md": "", "项目A/图.png": "", "散页.md": "" });
+		const snapshot = await scan(vault, "");
+		expect(snapshot.nodes.get("项目A" as never)?.key).toBe("项目A");
+		expect(snapshot.nodes.get("项目A/需求.md" as never)?.key).toBe("需求.md");
+		expect(snapshot.nodes.get("项目A/图.png" as never)?.key).toBe("图.png");
+		expect(snapshot.nodes.get("散页.md" as never)?.key).toBe("散页.md");
+	});
+
 	it("目录里有同名笔记时成为父页面，笔记本身不重复出现", async () => {
 		const vault = new FakeVault({ "项目A/项目A.md": "", "项目A/需求.md": "" });
 		const snapshot = await scan(vault, "");

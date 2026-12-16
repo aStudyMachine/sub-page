@@ -44,7 +44,8 @@ describe("subpages 块配置", () => {
 		const { config, warnings } = parseSubPageBlock("view: card\ncolumns-x: 3");
 		expect(config.view).toBe("card");
 		expect(warnings).toHaveLength(1);
-		expect(warnings[0]).toContain("columns-x");
+		expect(warnings[0].key).toBe("block.warn.unknownKey");
+		expect(warnings[0].vars.detail).toBe("columns-x");
 	});
 
 	it("非法枚举值保留默认并警告", () => {

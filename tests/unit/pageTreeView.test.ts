@@ -364,12 +364,12 @@ it("展开折叠原位切换父行箭头且不重建父行 DOM，metadata 刷新
 	vi.stubGlobal("createDiv", (opts?: { cls?: string; attr?: Record<string, string>; text?: string }) => makeEl("div", opts));
 	try {
 		const fullParent: PageNode = {
-			id: parent.id!, title: "JVM", kind: "parent", filePath: parent.filePath!,
+			id: parent.id!, title: "JVM", kind: "parent", filePath: parent.filePath!, key: "jvm",
 			folderPath: "jvm", parentId: null, depth: 1, childIds: [note.id],
 			descendantCount: 1, attachmentCount: 0, metadata: {}, modifiedAt: 0, createdAt: 0,
 		};
 		const fullNote: PageNode = {
-			id: note.id, title: "GC", kind: "leaf", filePath: note.filePath,
+			id: note.id, title: "GC", kind: "leaf", filePath: note.filePath, key: "gc.md",
 			folderPath: "jvm", parentId: parent.id!, depth: 2, childIds: [],
 			descendantCount: 0, attachmentCount: 0, metadata: {}, modifiedAt: 0, createdAt: 0,
 		};

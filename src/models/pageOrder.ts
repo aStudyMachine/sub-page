@@ -5,8 +5,6 @@
  */
 export type OrderMap = Record<string, string[]>;
 
-export const EMPTY_ORDER: OrderMap = {};
-
 /** 未登记的子项按自然排序排在已登记项之后 —— 手工新建的文件不会因此消失。 */
 export function orderChildren<T extends { key: string }>(children: T[], keys: string[] | undefined): T[] {
 	if (!keys || keys.length === 0) return children;

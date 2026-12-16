@@ -24,10 +24,19 @@ export const DEFAULT_BLOCK_CONFIG: SubPageBlockConfig = {
 	limit: 0,
 };
 
+/**
+ * 一条警告。这里只给键和变量，文案由界面层用 i18n 翻译 ——
+ * 解析器不碰插件实例，也就不该把某一种语言的文案写死在代码里。
+ */
+export interface BlockWarning {
+	key: string;
+	vars: Record<string, string>;
+}
+
 export interface ParsedBlockConfig {
 	config: SubPageBlockConfig;
 	/** 认不出的键或不合法的值 —— 只提示，不阻断渲染。 */
-	warnings: string[];
+	warnings: BlockWarning[];
 }
 
 /**
@@ -40,14 +49,14 @@ export function parseSubPageBlock(
 ): ParsedBlockConfig {
 	// 块里没写的键退回调用方给的默认值（通常来自插件设置的「默认视图 / 默认排序」）。
 	const config: SubPageBlockConfig = { ...DEFAULT_BLOCK_CONFIG, ...fallback };
-	const warnings: string[] = [];
+	const warnings: BlockWarning[] = [];
 
 	for (const rawLine of source.split(/\r?\n/)) {
 		const line = rawLine.trim();
 		if (line === "" || line.startsWith("#")) continue;
 		const separator = line.indexOf(":");
 		if (separator === -1) {
-			warnings.push(`无法解析这一行：${line}`);
+			warnings.push({ key: "block.warn.unparsableLine", vars: { detail: line } });
 			continue;
 		}
 		const key = line.slice(0, separator).trim().toLowerCase();
@@ -56,12 +65,12 @@ export function parseSubPageBlock(
 		switch (key) {
 			case "view":
 				if (value === "list" || value === "card") config.view = value;
-				else warnings.push(`view 只能是 list 或 card，收到 "${value}"`);
+				else warnings.push({ key: "block.warn.viewValue", vars: { detail: value } });
 				break;
 			case "sort":
 				if (value === "name" || value === "created" || value === "modified" || value === "manual") {
 					config.sort = value;
-				} else warnings.push(`sort 只能是 name / created / modified / manual，收到 "${value}"`);
+				} else warnings.push({ key: "block.warn.sortValue", vars: { detail: value } });
 				break;
 			case "show-icon":
 			case "showicon":
@@ -78,10 +87,10 @@ export function parseSubPageBlock(
 				config.limit = parseNonNegativeInteger(value, config.limit, warnings, "limit");
 				break;
 			case "":
-				warnings.push(`无法解析这一行：${line}`);
+				warnings.push({ key: "block.warn.unparsableLine", vars: { detail: line } });
 				break;
 			default:
-				warnings.push(`不认识的键：${key}`);
+				warnings.push({ key: "block.warn.unknownKey", vars: { detail: key } });
 		}
 	}
 	return { config, warnings };
@@ -98,26 +107,26 @@ function unquote(value: string): string {
 	return value;
 }
 
-function parseBoolean(value: string, fallback: boolean, warnings: string[], key: string): boolean {
+function parseBoolean(value: string, fallback: boolean, warnings: BlockWarning[], key: string): boolean {
 	if (value === "true" || value === "yes" || value === "1") return true;
 	if (value === "false" || value === "no" || value === "0") return false;
-	warnings.push(`${key} 只能是 true 或 false，收到 "${value}"`);
+	warnings.push({ key: "block.warn.booleanValue", vars: { key, detail: value } });
 	return fallback;
 }
 
-function parsePositiveInteger(value: string, fallback: number, warnings: string[], key: string): number {
+function parsePositiveInteger(value: string, fallback: number, warnings: BlockWarning[], key: string): number {
 	const parsed = Number(value);
 	if (!Number.isInteger(parsed) || parsed < 1) {
-		warnings.push(`${key} 需要是正整数，收到 "${value}"`);
+		warnings.push({ key: "block.warn.positiveInteger", vars: { key, detail: value } });
 		return fallback;
 	}
 	return parsed;
 }
 
-function parseNonNegativeInteger(value: string, fallback: number, warnings: string[], key: string): number {
+function parseNonNegativeInteger(value: string, fallback: number, warnings: BlockWarning[], key: string): number {
 	const parsed = Number(value);
 	if (!Number.isInteger(parsed) || parsed < 0) {
-		warnings.push(`${key} 需要是非负整数，收到 "${value}"`);
+		warnings.push({ key: "block.warn.nonNegativeInteger", vars: { key, detail: value } });
 		return fallback;
 	}
 	return parsed;
