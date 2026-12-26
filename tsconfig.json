@@ -10,6 +10,8 @@
     "importHelpers": false,
     "isolatedModules": true,
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "lib": [
       "DOM",
       "DOM.Iterable",

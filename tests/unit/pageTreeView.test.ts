@@ -5,9 +5,14 @@ import type { PageId } from "../../src/models/pageId";
 import type { PageNode } from "../../src/models/pageNode";
 import { PageTreeView } from "../../src/views/pageTreeView";
 
+const { platform, requestDelete } = vi.hoisted(() => ({
+	platform: { isDesktopApp: true, isMacOS: false },
+	requestDelete: vi.fn(),
+}));
+
 vi.mock("obsidian", async (importOriginal) => ({
 	...await importOriginal<typeof import("obsidian")>(),
-	Platform: { isDesktopApp: true },
+	Platform: platform,
 	setIcon: (el: { createSpan?: (opts?: { cls?: string }) => unknown }) => {
 		el.createSpan?.({ cls: "svg-icon" });
 	},
@@ -18,6 +23,11 @@ vi.mock("obsidian", async (importOriginal) => ({
 		}
 		registerEvent() {}
 	},
+}));
+
+vi.mock("../../src/components/pageContextMenu", async (importOriginal) => ({
+	...await importOriginal<typeof import("../../src/components/pageContextMenu")>(),
+	requestDelete,
 }));
 
 const folder = {
@@ -124,11 +134,15 @@ async function openTree(
 			{ target: { closest: (query: string) => query === selector ? {} : null } } as unknown as MouseEvent,
 			branch as PageNode,
 		),
-		press: (key: string) => view["onKeyDown"]({
-			key,
-			target: { closest: () => ({ getAttribute: () => folder.id }) },
-			preventDefault: () => {},
-		} as unknown as KeyboardEvent),
+		press: (key: string) => {
+			const event = {
+				key,
+				target: { closest: () => ({ getAttribute: () => folder.id }) },
+				preventDefault: vi.fn(),
+			};
+			view["onKeyDown"](event as unknown as KeyboardEvent);
+			return event;
+		},
 		open: (path: string) => {
 			if (path !== activeFile.path) activeFile = Object.assign(new TFile(), { path });
 			onFileOpen(activeFile);
@@ -224,6 +238,32 @@ it("定位树里没有的页面时不动任何状态", async () => {
 	tree.view.revealPage("missing" as PageId);
 	expect(tree.saved()).toEqual([]);
 	expect(tree.rows.map((row) => row.id)).not.toContain("missing");
+});
+
+it("仅 macOS 用 Backspace 删除页面，Windows/Linux 只响应 Delete", async () => {
+	const tree = await openTree();
+	const previous = platform.isMacOS;
+	try {
+		requestDelete.mockClear();
+		platform.isMacOS = false;
+		const backspace = tree.press("Backspace");
+		expect(requestDelete).not.toHaveBeenCalled();
+		expect(backspace.preventDefault).not.toHaveBeenCalled();
+		const del = tree.press("Delete");
+		expect(requestDelete).toHaveBeenCalledTimes(1);
+		expect(del.preventDefault).toHaveBeenCalledTimes(1);
+
+		requestDelete.mockClear();
+		platform.isMacOS = true;
+		const macBackspace = tree.press("Backspace");
+		expect(requestDelete).toHaveBeenCalledTimes(1);
+		expect(macBackspace.preventDefault).toHaveBeenCalledTimes(1);
+		tree.press("Delete");
+		expect(requestDelete).toHaveBeenCalledTimes(2);
+	} finally {
+		platform.isMacOS = previous;
+		requestDelete.mockClear();
+	}
 });
 
 it("重绘只读设置不回写：构造时设置为空也不会把空展开态洗掉", async () => {

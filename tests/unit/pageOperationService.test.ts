@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Platform, TFile } from "obsidian";
 import type { Command, MarkdownPostProcessorContext } from "obsidian";
 import { registerCommands } from "../../src/commands";

@@ -31,7 +31,8 @@ abstract class InputModal extends Modal {
 	abstract get initialValue(): string;
 	/** 返回一句错误文案表示拒绝，返回 null 表示可以提交。 */
 	abstract validate(value: string): string | null;
-	abstract submit(value: string): Promise<void>;
+	/** 返回 true 表示提交成功，弹窗随之关闭；返回 false 时保留输入并显示错误。 */
+	abstract submit(value: string): Promise<boolean>;
 
 	onOpen(): void {
 		this.titleEl.setText(this.titleText);
@@ -76,6 +77,11 @@ abstract class InputModal extends Modal {
 		this.submitButton.toggleClass("is-disabled", this.problem !== null);
 	}
 
+	/** 操作层失败时把原因显示在弹窗内，弹窗保持打开供用户修改或重试。 */
+	protected showError(message: string): void {
+		this.errorEl.setText(message);
+	}
+
 	private async trySubmit(): Promise<void> {
 		if (!this.plugin.service.isCurrentOperationSource(this.operations)) {
 			new Notice(this.plugin.t("error.pageRootChanged"));
@@ -87,8 +93,7 @@ abstract class InputModal extends Modal {
 			new Notice(this.problem);
 			return;
 		}
-		await this.submit(this.input.getValue().trim());
-		this.close();
+		if (await this.submit(this.input.getValue().trim())) this.close();
 	}
 }
 
@@ -151,21 +156,22 @@ export class CreatePageModal extends InputModal {
 		return nameProblem(this.plugin, siblings, value);
 	}
 
-	async submit(value: string): Promise<void> {
+	async submit(value: string): Promise<boolean> {
 		const template = await this.plugin.loadTemplate();
 		const result = await this.operations.createPage(this.options.parentId, value, {
 			template,
 			defaultTitle: this.options.defaultTitle,
 		});
 		if (!result.ok) {
-			new Notice(result.message);
-			return;
+			this.showError(result.message);
+			return false;
 		}
 		const current = this.plugin.service.isCurrentOperationSource(this.operations);
 		const title = (current ? this.plugin.service.getNode(result.value)?.title : undefined) ?? (value || this.options.defaultTitle);
 		new Notice(this.plugin.t("notice.created", { title }));
 		if (result.warning) new Notice(result.warning);
 		if (current) this.options.onCreated(result.value);
+		return true;
 	}
 
 	onOpen(): void {
@@ -214,15 +220,16 @@ export class RenamePageModal extends InputModal {
 		return nameProblem(this.plugin, siblings, value, isFolderNode(this.node));
 	}
 
-	async submit(value: string): Promise<void> {
-		if (value === this.node.title) return;
+	async submit(value: string): Promise<boolean> {
+		if (value === this.node.title) return true;
 		const result = await this.operations.renamePage(this.node.id, value);
 		if (!result.ok) {
-			new Notice(result.message);
-			return;
+			this.showError(result.message);
+			return false;
 		}
 		new Notice(this.plugin.t("notice.renamed", { title: value }));
 		if (result.warning) new Notice(result.warning);
+		return true;
 	}
 }
 
@@ -266,19 +273,20 @@ export class MovePageModal extends InputModal {
 		return match;
 	}
 
-	async submit(value: string): Promise<void> {
+	async submit(value: string): Promise<boolean> {
 		const target = this.resolveTarget(value);
 		if (typeof target === "string") {
-			new Notice(target);
-			return;
+			this.showError(target);
+			return false;
 		}
 		const result = await this.operations.movePage(this.node.id, target?.id ?? null);
 		if (!result.ok) {
-			new Notice(result.message);
-			return;
+			this.showError(result.message);
+			return false;
 		}
 		new Notice(this.plugin.t("notice.moved", { target: value.trim() || "/" }));
 		if (result.warning) new Notice(result.warning);
+		return true;
 	}
 }
 
