@@ -462,13 +462,15 @@ export class PageTreeView extends ItemView {
 			}
 			return;
 		}
+		// Windows/Linux 的 Backspace 是退格键，不承载删除页面；仅 macOS 沿用 Backspace 删除。
+		const isDeleteKey = event.key === "Delete" || (event.key === "Backspace" && Platform.isMacOS);
 		if (event.key === "Enter") {
 			event.preventDefault();
 			void openPage(this.plugin, node);
 		} else if (event.key === "F2") {
 			event.preventDefault();
 			openRename(this.plugin, node);
-		} else if (event.key === "Delete" || event.key === "Backspace") {
+		} else if (isDeleteKey) {
 			event.preventDefault();
 			void requestDelete(this.plugin, node);
 		}

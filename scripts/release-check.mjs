@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { architectureErrors } from "./check-architecture.mjs";
 import { isReleaseVersion } from "./release-version.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -23,6 +24,28 @@ if (!isReleaseVersion(version)) {
 for (const [file, actual] of Object.entries(versions)) {
   if (actual !== version) {
     errors.push(`${file}：版本 ${actual ?? "缺失"}，manifest 版本 ${version ?? "缺失"}`);
+  }
+}
+
+errors.push(...architectureErrors(root));
+
+const releaseNotesFile = `docs/release-notes/${version}.md`;
+let releaseNotes;
+try {
+  releaseNotes = read(releaseNotesFile);
+} catch (error) {
+  if (error?.code !== "ENOENT") throw error;
+  errors.push(`${releaseNotesFile}：发布说明文件不存在`);
+}
+if (releaseNotes !== undefined) {
+  const headings = releaseNotes.split(/\r?\n/)
+    .filter((line) => /^##\s/.test(line))
+    .map((line) => line.replace(/^##\s+/, "").trim());
+  if (headings.length !== 2 || headings[0] !== "English" || headings[1] !== "简体中文") {
+    errors.push(`${releaseNotesFile}：需要按顺序包含 ## English 与 ## 简体中文 两个 H2 标题`);
+  }
+  if (!/^###\s+\S/m.test(releaseNotes)) {
+    errors.push(`${releaseNotesFile}：至少需要一个 ### 小节`);
   }
 }
 
