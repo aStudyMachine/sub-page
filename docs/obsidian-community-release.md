@@ -53,6 +53,7 @@ gh attestation verify "FILE" --repo aStudyMachine/sub-page \
 | 0.1.4 | 候选 `c5cec258e1e279f423b464f41b1fb02531c6049f`，正式 `14b81929883942147825a38867bc5776fc552f75` | 0 / 1 / 1 | Pass（`main.js` 字节级复现） | [Release](https://github.com/aStudyMachine/sub-page/releases/tag/0.1.4) · [Dry run](https://github.com/aStudyMachine/sub-page/actions/runs/46349493941) · [正式构建](https://github.com/aStudyMachine/sub-page/actions/runs/46349596587) |
 | 0.2.0 | 候选 `46b587b8f8dc7dc44be6aee7951ac6f5fa3050f1`，正式 `1e476943929a4d43c8ef15887513f70f586e890e` | 0 / 2 / 1 | Pass（`main.js` 字节级复现） | [Release](https://github.com/aStudyMachine/sub-page/releases/tag/0.2.0) · [Dry run](https://github.com/aStudyMachine/sub-page/actions/runs/47396593938) · [正式构建](https://github.com/aStudyMachine/sub-page/actions/runs/47396782977) |
 | 0.2.1 | 候选 `0a5ce51efdc0fea44c8ad91d456a25e01c61a1c6`，正式 `d6c262c65092ea9c79d9800e87d2449a93d22c34` | 0 / 1 / 1 | Pass（`main.js` 字节级复现） | [Release](https://github.com/aStudyMachine/sub-page/releases/tag/0.2.1) · [Dry run](https://github.com/aStudyMachine/sub-page/actions/runs/49824143281) · [正式构建](https://github.com/aStudyMachine/sub-page/actions/runs/49824498983) |
+| 0.2.2 | 候选 `5c67675521ed693d3ff832796efdf727de3a69f9`，正式 `92b1eae` | 0 / 1 / 1 | Pass（`main.js` 字节级复现） | [Release](https://github.com/aStudyMachine/sub-page/releases/tag/0.2.2) · [Dry run](https://github.com/aStudyMachine/sub-page/actions/runs/51921186918) · [正式构建](https://github.com/aStudyMachine/sub-page/actions/runs/51921275985) |
 
 逐版的补充事实：
 
@@ -61,3 +62,4 @@ gh attestation verify "FILE" --repo aStudyMachine/sub-page \
 - 0.1.3：第三条 Warning 指向从依赖对象取出的翻译回调，调用方传入箭头函数，保留了插件实例的绑定。三个发布资产的校验和与 dry run 一致。
 - 0.1.4 与 0.2.0：三个发布资产均与本机干净构建及 dry run 校验和一致，构建证明均通过；Obsidian 1.15.0 隔离库通过社区目录搜索、全新安装和启用，以及从上一版本更新并保留设置、手动排序和展开状态。
 - 0.2.1：候选预审与正式评审都只报同一条 Warning（`src/adapters/obsidianVaultAdapter.ts:63` 的 `Vault.trash()`），按 [ADR-0005](adr/0005-host-api-only.md) 记录的理由保留；Recommendation 仍是剪贴板访问。正式报告的 RELEASES 段确认 `main.js` 与 `styles.css` 的 GitHub artifact attestation，`manifest.json` 的证明由本地 `gh attestation verify` 核对。三个资产的校验和与 dry run 的 `checksums_digest` 一致。社区目录页当前版本已是 0.2.1，Obsidian 1.15.0 隔离库通过社区目录搜索、全新安装和启用，以及从 0.2.0 更新并保留设置、手动排序和展开状态。
+- 0.2.2：候选预审与正式评审都只报同一条 Warning 与同一条 Recommendation，三个资产的校验和与 dry run 的 `checksums_digest` 一致，本地 `gh attestation verify` 逐项通过。Obsidian 1.15.0 隔离库通过社区目录搜索、全新安装与启用，以及从 0.2.1 更新并保留设置、手动排序和展开状态。
